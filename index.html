@@ -1748,7 +1748,7 @@ function drawUnit(u) {
       (q.kisi && q.kisi['Indikator Soal'] ? '<div class="xs mut mb" style="margin-bottom:6px">🎯 ' + esc(q.kisi['Indikator Soal']) + '</div>' : '') +
       tombolKunci_(q) +
       (q.catatan && q.catatan.length ? '<div class="catat"><b>Catatan penelaah otomatis</b><ul>' + q.catatan.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul><div class="row" style="gap:6px;margin-top:6px"><button class="btn sm g" data-fixc="1">🔧 Perbaiki dengan AI sesuai catatan</button><button class="btn sm o" data-luarc="1">🌐 Perbaiki / telaah dengan AI luar</button></div></div>' : '') +
-      ta(p + ':pertanyaan', 'Pertanyaan', 3) + mediaBlock(p, q);
+      ta(p + ':pertanyaan', 'Pertanyaan', 3) + (u.st.gambar && !q.gambar ? '<p class="xs mut">🖼️ Gambar sudah ada di stimulus, tidak perlu dimasukkan lagi pada soal.</p>' : mediaBlock(p, q));
     if (q.tipe === 'KATEGORI') {
       h += '<div class="b sm mt" style="margin-top:10px">Pernyataan dan kunci</div>' + q.pernyataan.map(function (x, i) {
         return '<div class="optrow"><div class="k">' + (i + 1) + '</div><div class="grow"><textarea data-p="qp:' + q.id + ':' + i + ':teks" rows="2">' + esc(x.teks) + '</textarea><div class="prev rich" data-pv="qp:' + q.id + ':' + i + ':teks"></div></div><select data-kk="' + q.id + ':' + i + '" style="width:110px"><option value=""' + (!q.kunci[i] ? ' selected' : '') + '>Pilih kunci</option><option value="B"' + (q.kunci[i] === 'B' ? ' selected' : '') + '>Benar</option><option value="S"' + (q.kunci[i] === 'S' ? ' selected' : '') + '>Salah</option></select></div>';
