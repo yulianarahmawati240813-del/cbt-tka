@@ -1432,8 +1432,8 @@ function emptyItems(rows, mapel) {
 function soalLengkap_(q, stim, mapel) {
   if (!q || !String(q.pertanyaan || '').trim() || !String(q.pembahasan || '').trim()) return false;
   if (mapel === 'bindo' && !String((stim || {}).teks || '').trim()) return false;
-  if (q.tipe === 'KATEGORI') return (q.pernyataan || []).length === 4 && q.pernyataan.every(function (x) { return String(x.teks || '').trim(); }) && (q.kunci || []).length === 4 && q.kunci.every(function (k) { return k === 'B' || k === 'S'; });
-  if ((q.opsi || []).length !== 4 || !q.opsi.every(function (o) { return String(o.teks || '').trim() || o.gambar; })) return false;
+  if (q.tipe === 'KATEGORI') return (q.pernyataan || []).length === 4 && q.pernyataan.every(function (x) { return String(x.teks || '').trim() || x.gambar || x.promptGambar; }) && (q.kunci || []).length === 4 && q.kunci.every(function (k) { return k === 'B' || k === 'S'; });
+  if ((q.opsi || []).length !== 4 || !q.opsi.every(function (o) { return String(o.teks || '').trim() || o.gambar || o.promptGambar; })) return false;
   return q.tipe === 'MCMA' ? (q.kunci || []).length >= 2 : /^[A-D]$/.test(q.kunci || '');
 }
 function kumpulBaca_(kisiId) {
@@ -1634,7 +1634,7 @@ function terapkanTampilanKunci_(u, ue) {
   u.qs.forEach(function (q) {
     var L = q.kunciBagian || {}, id = q.id;
     if (L.pertanyaan) mati('[data-p="q:' + id + ':pertanyaan"],[data-p="q:' + id + ':promptGambar"],[data-up="q:' + id + '"],[data-rm="q:' + id + '"],[data-pg="q:' + id + '"]');
-    if (L.opsi || (L.kunci && q.tipe === 'KATEGORI')) mati('[data-p^="qo:' + id + ':"],[data-p^="qp:' + id + ':"],[data-up^="qo:' + id + ':"],[data-rm^="qo:' + id + ':"],[data-delopt^="' + id + ':"],[data-addopt="' + id + '"],[data-ap="' + id + '"],[data-dp="' + id + '"]');
+    if (L.opsi || (L.kunci && q.tipe === 'KATEGORI')) mati('[data-p^="qo:' + id + ':"],[data-p^="qp:' + id + ':"],[data-up^="qo:' + id + ':"],[data-rm^="qo:' + id + ':"],[data-up^="qp:' + id + ':"],[data-rm^="qp:' + id + ':"],[data-pgo="' + id + '"],[data-delopt^="' + id + ':"],[data-addopt="' + id + '"],[data-ap="' + id + '"],[data-dp="' + id + '"]');
     if (L.kunci) { mati('[data-kn^="' + id + ':"],[data-kk^="' + id + ':"]'); q.tipe !== 'KATEGORI' && (q.opsi || []).forEach(function (o, i) { if ([].concat(q.kunci || []).indexOf(o.k) >= 0) mati('[data-p="qo:' + id + ':' + i + ':teks"]'); }); }
     if (L.opsi || L.kunci) mati('[data-ak="' + id + '"]');
     if (L.pembahasan) mati('[data-p="q:' + id + ':pembahasan"]');
@@ -1657,6 +1657,19 @@ function hapusOpsiLebih_(q, index) {
   q.kunci = q.tipe === 'PG' ? (baru[0] || '') : baru;
   q.cek = true;
   q.catatan = (q.catatan || []).concat(['Opsi diubah secara manual. Periksa ulang kunci dan tulis ulang pembahasan jika merujuk huruf/opsi lama.']);
+}
+// Gambar pada satu opsi atau pernyataan: unggah, atau buat di AI luar dari prompt.
+function mediaPilihan_(path, obj) {
+  return (obj.gambar ? figure({ gambar: obj.gambar }) : '') +
+    '<div class="row" style="margin-top:4px;gap:6px"><button class="btn sm ghost" data-up="' + path + '">🖼️ ' + (obj.gambar ? 'Ganti gambar' : 'Unggah gambar') + '</button>' + (obj.gambar ? '<button class="btn sm r" data-rm="' + path + '">Hapus gambar</button>' : '') + (obj.promptGambar && !obj.gambar ? '<span class="chip y">gambar belum diunggah</span>' : '') + '</div>' +
+    '<details style="margin-top:4px"' + (obj.promptGambar && !obj.gambar ? ' open' : '') + '><summary class="xs b" style="cursor:pointer">🎨 Prompt gambar untuk AI luar</summary><textarea data-p="' + path + ':promptGambar" rows="3" placeholder="Jelaskan isi gambar pilihan ini">' + esc(obj.promptGambar || '') + '</textarea><div class="row" style="gap:6px;margin-top:4px"><button class="btn sm y" data-cp="' + path + ':promptGambar">📋 Salin prompt</button><a class="btn sm ghost" href="https://gemini.google.com/app" target="_blank">Gemini</a><a class="btn sm ghost" href="https://chatgpt.com/" target="_blank">ChatGPT</a></div></details>';
+}
+function toolPilihan_(q) {
+  return '<div class="row" style="margin-top:6px;gap:8px;align-items:center">' + (opsiBergambarKlien_(q.kisi) ? '<span class="chip b">🖼️ Indikator ini cocok dengan pilihan bergambar</span>' : '') + '<button class="btn sm b" data-pgo="' + q.id + '">✨ Susun 4 prompt gambar pilihan (AI)</button></div>';
+}
+function opsiBergambarKlien_(r) {
+  var t = String((r || {})['Indikator Soal'] || '') + ' . ' + String((r || {})['Fokus Pengukuran'] || '');
+  return /(pilihan|opsi|pernyataan)[^.]{0,40}(berupa |ber)gambar|(memilih|menunjukkan)[^.]{0,70}(gambar|diagram|piktogram|bagan|tampak|penyajian|representasi visual)|menentukan tampak|bangun datar dari gambar/i.test(t);
 }
 function mediaBlock(path, obj) {
   var d=S.draft, row=null, group=null, primary=path.indexOf('s:')===0;
@@ -1742,7 +1755,7 @@ function editorSoalInti_() {
     var isu = [], struktur = d.soal.filter(masalahEmpatGuru_);
     if (status === 'Siap' && struktur.length) { toast('Soal no. ' + struktur.map(function (q) { return q.no; }).join(', ') + ' belum sesuai format 4 opsi/pernyataan dan kunci. Perbaiki sebelum terbit.', 'er'); return Promise.resolve(false); }
     d.soal.forEach(function (q) {
-      var kosong = !q.pertanyaan.trim() || (q.tipe === 'KATEGORI' ? q.pernyataan.some(function (x) { return !x.teks.trim(); }) : q.opsi.some(function (o) { return !o.teks.trim() && !o.gambar; }));
+      var kosong = !q.pertanyaan.trim() || (q.tipe === 'KATEGORI' ? q.pernyataan.some(function (x) { return !x.teks.trim() && !x.gambar; }) : q.opsi.some(function (o) { return !o.teks.trim() && !o.gambar; }));
       if (kosong) isu.push(q.no);
     });
     if (d.nama.length < 3) { toast('Isi nama paket terlebih dahulu.', 'er'); return Promise.resolve(false); }
@@ -1781,15 +1794,15 @@ function drawUnit(u) {
       ta(p + ':pertanyaan', 'Pertanyaan', 3) + (u.st.gambar && !q.gambar ? '<p class="xs mut">🖼️ Gambar sudah ada di stimulus, tidak perlu dimasukkan lagi pada soal.</p>' : mediaBlock(p, q));
     if (q.tipe === 'KATEGORI') {
       h += '<div class="b sm mt" style="margin-top:10px">Pernyataan dan kunci</div>' + q.pernyataan.map(function (x, i) {
-        return '<div class="optrow"><div class="k">' + (i + 1) + '</div><div class="grow"><textarea data-p="qp:' + q.id + ':' + i + ':teks" rows="2">' + esc(x.teks) + '</textarea><div class="prev rich" data-pv="qp:' + q.id + ':' + i + ':teks"></div></div><select data-kk="' + q.id + ':' + i + '" style="width:110px"><option value=""' + (!q.kunci[i] ? ' selected' : '') + '>Pilih kunci</option><option value="B"' + (q.kunci[i] === 'B' ? ' selected' : '') + '>Benar</option><option value="S"' + (q.kunci[i] === 'S' ? ' selected' : '') + '>Salah</option></select></div>';
+        return '<div class="optrow"><div class="k">' + (i + 1) + '</div><div class="grow"><textarea data-p="qp:' + q.id + ':' + i + ':teks" rows="2">' + esc(x.teks) + '</textarea><div class="prev rich" data-pv="qp:' + q.id + ':' + i + ':teks"></div>' + mediaPilihan_('qp:' + q.id + ':' + i, x) + '</div><select data-kk="' + q.id + ':' + i + '" style="width:110px"><option value=""' + (!q.kunci[i] ? ' selected' : '') + '>Pilih kunci</option><option value="B"' + (q.kunci[i] === 'B' ? ' selected' : '') + '>Benar</option><option value="S"' + (q.kunci[i] === 'S' ? ' selected' : '') + '>Salah</option></select></div>';
       }).join('') + '<div class="row" style="margin-top:6px;align-items:center"><span class="chip ' + (q.pernyataan.length === 4 ? 'g' : 'y') + '">' + q.pernyataan.length + ' dari 4 pernyataan</span>' + (q.pernyataan.length < 4 ? '<button class="btn sm ghost" data-ap="' + q.id + '">＋ Tambah pernyataan</button>' : '') + (q.pernyataan.length > 4 ? '<button class="btn sm ghost" data-dp="' + q.id + '">− Hapus terakhir</button>' : '') + '<button class="btn sm o" data-ak="' + q.id + '">🔀 Acak urutan kunci</button></div>';
     } else {
       h += '<div class="b sm mt" style="margin-top:10px">Pilihan jawaban ' + (q.tipe === 'MCMA' ? '(tepat 4 pernyataan; centang 2–3 kunci)' : '(tepat 4 opsi; pilih satu kunci)') + '</div><div class="xs mut">' + q.opsi.length + ' dari 4 opsi. ' + (q.opsi.length > 4 ? 'Paket lama/hasil AI berlebih: hapus opsi yang tidak diperlukan, lalu cek kunci dan pembahasan (atau gunakan Analisis AI). ' : '') + '</div>' + q.opsi.map(function (o, i) {
         var on = q.tipe === 'PG' ? q.kunci === o.k : (q.kunci || []).indexOf(o.k) >= 0;
-        return '<div class="optrow"><div class="k" style="' + (on ? 'background:var(--g)' : '') + '">' + o.k + '</div><div class="grow"><textarea data-p="qo:' + q.id + ':' + i + ':teks" rows="1">' + esc(o.teks) + '</textarea><div class="prev rich" data-pv="qo:' + q.id + ':' + i + ':teks"></div>' + (o.gambar ? figure({ gambar: o.gambar }) : '') + '</div><div class="col" style="gap:4px;align-items:center"><label class="xs b" style="white-space:nowrap"><input type="' + (q.tipe === 'PG' ? 'radio' : 'checkbox') + '" name="kn_' + q.id + '" data-kn="' + q.id + ':' + o.k + '"' + (on ? ' checked' : '') + '> Kunci</label>' + ((!q.kisi||!q.kisi['ID Matriks']||(q.kisi['Stimulus Wajib']==='Gambar'&&d.mapel==='mtk'))?'<button class="btn sm ghost" data-up="qo:' + q.id + ':' + i + '" title="Gambar pada opsi">🖼️</button>':'')+(o.gambar?'<button class="btn sm r" data-rm="qo:'+q.id+':'+i+'">Hapus gambar</button>':'') + (q.opsi.length > 4 ? '<button class="btn sm r" data-delopt="' + q.id + ':' + i + '">Hapus opsi</button>' : '') + '</div></div>';
+        return '<div class="optrow"><div class="k" style="' + (on ? 'background:var(--g)' : '') + '">' + o.k + '</div><div class="grow"><textarea data-p="qo:' + q.id + ':' + i + ':teks" rows="1">' + esc(o.teks) + '</textarea><div class="prev rich" data-pv="qo:' + q.id + ':' + i + ':teks"></div>' + mediaPilihan_('qo:' + q.id + ':' + i, o) + '</div><div class="col" style="gap:4px;align-items:center"><label class="xs b" style="white-space:nowrap"><input type="' + (q.tipe === 'PG' ? 'radio' : 'checkbox') + '" name="kn_' + q.id + '" data-kn="' + q.id + ':' + o.k + '"' + (on ? ' checked' : '') + '> Kunci</label>' + (q.opsi.length > 4 ? '<button class="btn sm r" data-delopt="' + q.id + ':' + i + '">Hapus opsi</button>' : '') + '</div></div>';
       }).join('') + (q.opsi.length < 4 ? '<button class="btn sm ghost" data-addopt="' + q.id + '">＋ Tambah opsi</button>' : '');
     }
-    h += ta(p + ':pembahasan', 'Pembahasan', 3) + '<div class="row mt" style="justify-content:flex-end"><button class="btn g" data-final="1">' + finalTxt + '</button>' + (u.qs.length > 1 ? '<span class="xs mut">berlaku untuk satu wacana (' + u.qs.length + ' soal)</span>' : '') + '</div></div></div>';
+    h += toolPilihan_(q) + ta(p + ':pembahasan', 'Pembahasan', 3) + '<div class="row mt" style="justify-content:flex-end"><button class="btn g" data-final="1">' + finalTxt + '</button>' + (u.qs.length > 1 ? '<span class="xs mut">berlaku untuk satu wacana (' + u.qs.length + ' soal)</span>' : '') + '</div></div></div>';
   });
   ue.innerHTML = h;
   $$('[data-ks]', ue).forEach(function (b) { b.onclick = function () { u.st.terkunci = !u.st.terkunci; editorSoal(); toast('Klik Simpan draft agar kunci tersimpan.'); }; });
@@ -1823,7 +1836,7 @@ function drawUnit(u) {
   $$('[data-up]', ue).forEach(function (b) {
     b.onclick = function () {
       var path = b.getAttribute('data-up');
-      pilihGambar(path.indexOf('qo:') === 0 ? 500 : 900).then(function (ref) { if (!ref) return; var r = refOf(path + ':gambar'); r[0][r[1]] = ref; v8Invalidate_(u.id); editorSoal(); });
+      pilihGambar(path.indexOf('qo:') === 0 || path.indexOf('qp:') === 0 ? 500 : 900).then(function (ref) { if (!ref) return; var r = refOf(path + ':gambar'); r[0][r[1]] = ref; v8Invalidate_(u.id); editorSoal(); });
     };
   });
   $$('[data-rm]', ue).forEach(function (b) { b.onclick = function () { var r = refOf(b.getAttribute('data-rm') + ':gambar'); r[0][r[1]] = ''; v8Invalidate_(u.id); editorSoal(); }; });
@@ -1837,6 +1850,15 @@ function drawUnit(u) {
         editorSoal();toast('Prompt siap disalin. Periksa data visual dan pastikan tidak menunjukkan kunci.');
         if(r.catatan){var m=modal('<h3>Hal yang perlu diperiksa</h3><p>'+esc(r.catatan)+'</p><button class="btn b" id="gpc">Mengerti</button>');$('#gpc',m.el).onclick=m.close;}
       }).catch(function(){});
+    });
+  }; });
+  $$('[data-pgo]', ue).forEach(function (b) { b.onclick = function () {
+    var q = d.soal.filter(function (x) { return x.id === b.getAttribute('data-pgo'); })[0], list = q.tipe === 'KATEGORI' ? q.pernyataan : q.opsi;
+    confirmBox('AI akan menyusun 4 prompt gambar untuk pilihan soal ini. Prompt lama diganti; gambar yang sudah diunggah tidak berubah. Lanjutkan?', 'Susun prompt').then(function (ok) {
+      if (!ok) return;
+      call('promptGambarUnit', { mapel: d.mapel, stimulus: u.st, soal: u.qs, target: q.id, opsi: true }, 'AI menyiapkan prompt gambar...', { retry: 0 }).then(function (r) {
+        list.forEach(function (o, i) { o.promptGambar = r.prompts[i]; }); v8Invalidate_(u.id); editorSoal(); toast('4 prompt siap. Salin ke AI luar, lalu unggah gambarnya satu per satu.');
+      }).catch(function () {});
     });
   }; });
   $$('[data-delopt]', ue).forEach(function (b) { b.onclick = function () {
@@ -1928,7 +1950,7 @@ function soalPrintHtml(q, st, review) {
   var h = '<div class="q"><div><b>' + q.no + '.</b> <span class="rich" style="display:inline-block;vertical-align:top;width:94%">' + rich(q.pertanyaan) + figure(q) + '</span></div>';
   if (q.tipe === 'KATEGORI') {
     h += '<table class="k" style="margin-left:24px;margin-top:4px"><tr><th>Pernyataan</th><th>' + esc((q.kategori || [])[0] || 'Benar') + '</th><th>' + esc((q.kategori || [])[1] || 'Salah') + '</th></tr>' +
-      (q.pernyataan || []).map(function (p) { return '<tr><td class="rich">' + rich(p.teks) + '</td><td style="text-align:center">☐</td><td style="text-align:center">☐</td></tr>'; }).join('') + '</table>';
+      (q.pernyataan || []).map(function (p) { return '<tr><td><span class="rich">' + rich(p.teks) + '</span>' + figure({ gambar: p.gambar }) + '</td><td style="text-align:center">☐</td><td style="text-align:center">☐</td></tr>'; }).join('') + '</table>';
   } else {
     h += '<div style="margin-left:24px">' + (q.opsi || []).map(function (o) {
       return '<div style="margin-top:3px">' + (q.tipe === 'MCMA' ? '☐ ' + (review ? '<b>' + esc(o.k) + '.</b> ' : '') : '<b>' + esc(o.k) + '.</b> ') + '<span class="rich">' + rich(o.teks) + '</span>' + figure({ gambar: o.gambar }) + '</div>';
@@ -3448,7 +3470,7 @@ function inputHtml(q, answers) {
     var kt = q.kategori || ['Benar', 'Salah'];
     h = '<div class="sm mut b" style="margin:4px 0">Tentukan setiap pernyataan.</div><table class="kt"><tr><th style="text-align:left">Pernyataan</th><th>' + esc(kt[0]) + '</th><th>' + esc(kt[1]) + '</th></tr>' + q.pernyataan.map(function (p) {
       var cur = Array.isArray(a) ? a[p.i] : null;
-      return '<tr><td class="rich">' + rich(p.teks) + '</td><td class="ch"><label><input type="radio" name="p' + p.i + '" data-i="' + p.i + '" data-v="B" aria-label="' + esc(kt[0]) + '"' + (cur === 'B' ? ' checked' : '') + '></label></td><td class="ch"><label><input type="radio" name="p' + p.i + '" data-i="' + p.i + '" data-v="S" aria-label="' + esc(kt[1]) + '"' + (cur === 'S' ? ' checked' : '') + '></label></td></tr>';
+      return '<tr><td><span class="rich">' + rich(p.teks) + '</span>' + figure({ gambar: p.gambar }) + '</td><td class="ch"><label><input type="radio" name="p' + p.i + '" data-i="' + p.i + '" data-v="B" aria-label="' + esc(kt[0]) + '"' + (cur === 'B' ? ' checked' : '') + '></label></td><td class="ch"><label><input type="radio" name="p' + p.i + '" data-i="' + p.i + '" data-v="S" aria-label="' + esc(kt[1]) + '"' + (cur === 'S' ? ' checked' : '') + '></label></td></tr>';
     }).join('') + '</table>';
   }
   return h;
@@ -3725,7 +3747,7 @@ function withReview_(h, fn) {
 function reviewRefLama_(q) {
   var txt = String(q.pembahasan || '');
   if (q.tipe === 'KATEGORI' && /pernyataan\s+(?:ke[- ]?)?\d/i.test(txt)) {
-    return '<div class="rv-legacy"><b>Padanan nomor pada pembahasan lama:</b>' + (q.pernyataan || []).slice().sort(function(a,b){return a.i-b.i;}).map(function(p){return '<div>' + (p.i+1) + ' — <span class="rich">' + rich(p.teks) + '</span></div>';}).join('') + '</div>';
+    return '<div class="rv-legacy"><b>Padanan nomor pada pembahasan lama:</b>' + (q.pernyataan || []).slice().sort(function(a,b){return a.i-b.i;}).map(function(p){return '<div>' + (p.i+1) + ' — <span class="rich">' + rich(p.teks) + '</span>' + figure({ gambar: p.gambar }) + '</div>';}).join('') + '</div>';
   }
   if (q.tipe !== 'KATEGORI' && /\b(?:opsi|pilihan|jawaban)\s+(?:(?:yang\s+)?(?:benar|tepat)\s+(?:adalah|yaitu)\s+)?[A-Z]\b/i.test(txt)) {
     return '<div class="rv-legacy"><b>Padanan huruf pada pembahasan lama (urutan asli):</b>' + (q.opsi || []).slice().sort(function(a,b){return String(a.k).localeCompare(String(b.k));}).map(function(o){return '<div>' + esc(o.k) + ' — <span class="rich">' + rich(o.teks) + '</span>' + figure({gambar:o.gambar}) + '</div>';}).join('') + '</div>';
@@ -3748,7 +3770,7 @@ function reviewBodyHtml_(h, forPdf) {
       var nm = function (x) { return x === 'B' ? kt[0] : (x === 'S' ? kt[1] : '—'); };
       body = '<table class="kt"><thead><tr><th style="text-align:left">Pernyataan</th><th>Jawabanmu</th><th>Kunci</th></tr></thead><tbody>' + (q.pernyataan || []).map(function (p) {
         var j = Array.isArray(q.jawaban) ? q.jawaban[p.i] : null, k = (q.kunci || [])[p.i], ok = j === k && !!k;
-        return '<tr class="' + (ok ? 'rg' : 'rb') + '"><td class="rich">' + rich(p.teks) + '</td><td style="text-align:center"><b>' + esc(nm(j)) + '</b></td><td style="text-align:center"><b>' + esc(nm(k)) + '</b></td></tr>';
+        return '<tr class="' + (ok ? 'rg' : 'rb') + '"><td><span class="rich">' + rich(p.teks) + '</span>' + figure({ gambar: p.gambar }) + '</td><td style="text-align:center"><b>' + esc(nm(j)) + '</b></td><td style="text-align:center"><b>' + esc(nm(k)) + '</b></td></tr>';
       }).join('') + '</tbody></table>';
     } else {
       var kk = q.kunci == null ? [] : [].concat(q.kunci), jj = q.jawaban == null ? [] : [].concat(q.jawaban);
