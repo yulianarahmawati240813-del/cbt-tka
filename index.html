@@ -1298,11 +1298,39 @@ VIEWS.siswa = function () {
   load();
 };
 
+/* ---------------- SEBARAN BENTUK SOAL ---------------- */
+var SEBARAN_ = [['PG', 'PG biasa (1 jawaban benar)'], ['KATEGORI', 'PG kompleks Benar/Salah (Kategori)'], ['MCMA', 'PG kompleks jawaban lebih dari 1 (MCMA)']];
+function tipeBentuk_(b) { return b === 'PGK MCMA' ? 'MCMA' : (b === 'PGK Kategori' ? 'KATEGORI' : 'PG'); }
+function sebaranKisi_(rows) { return (rows || []).map(function (r) { return { no: r['Nomor Soal'], tipe: tipeBentuk_(r['Bentuk Soal']) }; }); }
+function sebaranSoal_(soal) {
+  return (soal || []).map(function (q) {
+    var k = [].concat(q.kunci || []), x = { no: q.no, tipe: q.tipe || 'PG' }, b = (q.kisi || {})['Bentuk Soal'];
+    if (x.tipe === 'MCMA' && k.length) x.ket = k.length + ' benar';
+    if (x.tipe === 'KATEGORI' && k.length === 4 && k.every(function (v) { return v === 'B' || v === 'S'; })) { var n = k.filter(function (v) { return v === 'B'; }).length; x.ket = n + ' Benar, ' + (4 - n) + ' Salah'; }
+    if (b && tipeBentuk_(b) !== x.tipe) x.beda = b;
+    return x;
+  });
+}
+function sebaranData_(items) {
+  var total = items.length;
+  return SEBARAN_.map(function (s) {
+    var m = items.filter(function (x) { return x.tipe === s[0]; });
+    return { nama: s[1], jumlah: m.length, persen: total ? Math.round(m.length / total * 100) : 0, nomor: m.map(function (x) { return x.no + (x.ket ? ' (' + x.ket + ')' : ''); }).join(', ') || '-' };
+  });
+}
+function sebaranHtml_(items) {
+  var beda = items.filter(function (x) { return x.beda; });
+  return '<div class="b sm">📊 Keterangan sebaran soal (' + items.length + ' butir)</div><div class="tw"><table class="t k" style="width:100%"><thead><tr><th>Bentuk soal</th><th>Jumlah</th><th>Persen</th><th>Nomor soal</th></tr></thead><tbody>' +
+    sebaranData_(items).map(function (s) { return '<tr><td>' + s.nama + '</td><td><b>' + s.jumlah + '</b></td><td>' + s.persen + '%</td><td>' + esc(s.nomor) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+    (beda.length ? '<p class="sm">⚠️ Tidak sesuai kisi-kisi: ' + beda.map(function (x) { return 'No. ' + esc(x.no) + ' (kisi-kisi: ' + esc(x.beda) + ')'; }).join(', ') + '</p>' : '') +
+    '<p class="xs mut">Pedoman TKA menetapkan tiga bentuk soal ini, tetapi tidak menentukan jumlah tiap bentuk dalam satu paket.</p>';
+}
+
 /* ---------------- KISI-KISI ---------------- */
 VIEWS.kisi = function () {
   S.kisi = S.kisi || null;
   V(pageHead('🧩', 'Kisi-kisi dengan AI', 'Koleksi bersama guru terdaftar. Lihat, unduh, gunakan sebagai acuan, atau salin untuk mengedit tanpa mengubah sumber.') +
-    '<div class="card top mb"><div class="row"><button class="btn lg" data-m="bindo">📚 Bahasa Indonesia</button><button class="btn lg o" data-m="mtk">🔢 Matematika</button><label class="row sm b" style="margin-left:8px"><input type="checkbox" id="ua" checked> Pakai AI</label><label class="row sm b">PGK MCMA <select id="kMc" style="width:auto"><option>0</option><option selected>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label><label class="row sm b">PGK Kategori <select id="kKt" style="width:auto"><option selected>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label><span class="mut sm">Setiap klik menghasilkan kisi-kisi yang berbeda.</span></div></div>' +
+    '<div class="card top mb"><div class="row"><button class="btn lg" data-m="bindo">📚 Bahasa Indonesia</button><button class="btn lg o" data-m="mtk">🔢 Matematika</button><label class="row sm b" style="margin-left:8px"><input type="checkbox" id="ua" checked> Pakai AI</label><label class="row sm b">PG jawaban lebih dari 1 (MCMA) <select id="kMc" style="width:auto"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label><label class="row sm b">PG Benar/Salah (Kategori) <select id="kKt" style="width:auto"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label><span class="mut sm">Setiap klik menghasilkan kisi-kisi yang berbeda.</span></div></div>' +
     kisiToolsHtml() +
     '<div id="kEd"></div><div class="card mt" style="margin-top:18px"><div class="row"><h3 class="grow">Kisi-kisi tersimpan</h3><input id="kSearch" aria-label="Cari kisi-kisi" placeholder="Cari judul, guru, mapel atau ID" style="max-width:250px"><button class="btn sm b" id="v8cov">Pemetaan cakupan</button><button class="btn sm ghost" id="kRefresh">↻ Muat ulang</button></div><div id="kList">Memuat...</div></div>');
   $$('[data-m]').forEach(function (b) {
@@ -1351,10 +1379,11 @@ VIEWS.kisi = function () {
     };
     var cnt = {}; k.rows.forEach(function (r) { var b = r['Bentuk Soal']; cnt[b] = (cnt[b] || 0) + 1; });
     $('#kEd').innerHTML = '<div class="card"><div class="row mb"><label class="f grow">Judul kisi-kisi<input id="kj" value="' + esc(k.judul) + '"' + (locked ? ' readonly' : '') + '></label><span class="chip b">' + mapelIkon(k.mapel) + ' ' + mapelNama(k.mapel) + '</span><span class="chip">' + k.rows.length + ' butir</span><span class="chip y">' + Object.keys(cnt).map(function (x) { return x + ': ' + cnt[x]; }).join(' / ') + '</span></div>' +
+      '<div class="card mb" id="ksebar">' + sebaranHtml_(sebaranKisi_(k.rows)) + '</div>' +
       '<div class="tw" style="max-height:62vh"><table class="t"><thead><tr>' + cols.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr></thead><tbody>' +
       k.rows.map(function (r, i) { return '<tr>' + cols.map(function (c) { return '<td>' + cell(r, c, i) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
       '<div class="row mt" style="margin-top:14px">' + (locked ? '<span class="chip y">Baca saja — salin untuk mengedit</span><button class="btn g" id="kcopy">⎘ Salin &amp; edit</button><button class="btn" id="kn">✍️ Gunakan untuk buat soal</button>' : '<button class="btn g" id="ks">💾 Simpan kisi-kisi</button><button class="btn" id="kn">✍️ Simpan dan buat soal</button>') + '<button class="btn b" id="kcheckv8">Cek matriks & indikator</button><button class="btn o" id="kupv8">Rancangan baru V8</button><button class="btn b" id="kdownload">⬇️ Unduh</button><button class="btn ghost" id="kc">Tutup</button></div></div>';
-    $$('#kEd [data-i]').forEach(function (el) { el.oninput = el.onchange = function () { var r=k.rows[Number(el.getAttribute('data-i'))], c=el.getAttribute('data-c');r[c]=el.value;if(c==='Tema'&&k.mapel==='bindo'&&r['ID Matriks'])k.rows.filter(function(x){return x['Kode Wacana']===r['Kode Wacana'];}).forEach(function(x){x.Tema=el.value;}); }; });
+    $$('#kEd [data-i]').forEach(function (el) { el.oninput = el.onchange = function () { var r=k.rows[Number(el.getAttribute('data-i'))], c=el.getAttribute('data-c');r[c]=el.value;if(c==='Bentuk Soal')$('#ksebar').innerHTML=sebaranHtml_(sebaranKisi_(k.rows));if(c==='Tema'&&k.mapel==='bindo'&&r['ID Matriks'])k.rows.filter(function(x){return x['Kode Wacana']===r['Kode Wacana'];}).forEach(function(x){x.Tema=el.value;}); }; });
     $$('[data-v8focus]', $('#kEd')).forEach(function(b){b.onclick=function(){var i=Number(b.getAttribute('data-v8focus'));v8Rebind_(k,i,drawKisi);};});
     $('#kj').oninput = function () { k.judul = this.value; };
     var save = function () { return call('kisiSave', { kisiId: k.id, mapel: k.mapel, judul: k.judul, rows: k.rows, asalKisi:k.asalKisi||'' }, 'Menyimpan...').then(function (r) { k.id = r.kisiId; k.judul = r.judul; k.edit = true; k.milik = true; k.guru = S.guru.nama; toast('Kisi-kisi tersimpan.'); drawList(); return r; }); };
@@ -1678,6 +1707,7 @@ function editorSoalInti_() {
     '<div class="card top mb"><div class="row"><label class="f grow" style="min-width:240px">Nama paket soal<input id="pn" value="' + esc(d.nama) + '" placeholder="Nama paket soal"' + (d.kisiJudul ? ' readonly' : '') + '>' + (d.kisiJudul ? '<span class="xs mut">Nama otomatis, kodenya sama dengan kisi-kisi: ' + esc(kodeKisi_(d.kisiId)) + '</span>' : '') + '</label>' +
     '<button class="btn" id="sd">💾 Simpan draft</button><button class="btn g" id="st">✅ Simpan dan terbitkan</button><button class="btn b" id="v8preview">👁 Pratinjau siswa</button><button class="btn b" id="v8all">Validasi semua unit</button><button class="btn g" id="pbs">🔧 Perbaiki semua sesuai catatan</button><button class="btn o" id="ckb">🔑 Cek kunci</button><button class="btn b" id="pc">🖨️ Cetak/unduh</button><button class="btn ghost" id="rh">📚 Riwayat prompt</button><button class="btn ghost" id="tu">Tutup</button></div>' +
     '<div class="xs mut mt" style="margin-top:8px">Draft bersama dapat ditinjau dan disalin guru. Paket terbit V8 harus lulus semua tahap dan disetujui guru. ' + (d.status === 'Siap' ? '<span class="chip g">Terbit</span>' : '<span class="chip y">Draft</span>') + ' <span class="chip b" id="v8cnt"></span></div><label class="f mt">Akses draft<select id="v8akses"><option value="Bersama"'+(d.akses!=='Pribadi'?' selected':'')+'>Bersama (bank soal)</option><option value="Pribadi"'+(d.akses==='Pribadi'?' selected':'')+'>Pribadi (hanya pemilik)</option></select></label>' +
+    '<div class="card mt" id="psebar" style="margin-top:12px">' + sebaranHtml_(sebaranSoal_(d.soal)) + '</div>' +
     '<details class="card top y" style="margin-top:12px"><summary style="font-weight:900;cursor:pointer">📚 Rangkuman materi belajar mandiri</summary><p class="sm mut">Buat rangkuman dengan AI di aplikasi atau AI luar. Hasil akan tampil di bawah, dapat diperiksa dan diedit manual sebelum disimpan ke paket. Rangkuman berisi materi, rumus, latihan baru, pembahasan, dan kunci jawaban latihan. Latihan tidak menyalin soal paket.</p><div class="row"><button class="btn g sm" id="ra">✨ Generate dengan AI aplikasi</button><button class="btn o sm" id="rp">🌐 Salin prompt AI luar</button><button class="btn b sm" id="rs">💾 Simpan rangkuman</button><button class="btn b sm" id="rdl">⬇️ Unduh PDF</button><button class="btn ghost sm" id="rpdf">📄 Cetak</button></div><label class="f" style="margin-top:9px">Editor rangkuman (guru dapat mengubah hasil AI)<textarea id="rt" rows="12" placeholder="Generate melalui AI atau tempel rangkuman AI luar di sini...">' + esc(d.rangkuman || '') + '</textarea></label><div class="study-summary" id="rprev" style="margin-top:10px"><div class="b">Pratinjau rangkuman untuk murid</div><div class="rangkuman" id="rprevBody"></div></div></details></div>' +
     '<div class="v8-editor"><div class="card" style="padding:12px"><div class="b sm mb">Navigasi unit soal</div><div class="unitnav v8-unitnav" id="un"></div></div><div id="ue"></div></div>');
   $('#v8preview').onclick=function(){var u=us.find(function(x){return x.id===d.u;});v8Preview_(d,u&&u.qs[0].no);};
@@ -2749,12 +2779,15 @@ function kisiSheet_(mapel, rows, name) {
 function infoKoleksiSheet_(d, type) {
   return {nama:'Informasi',widths:[30,90],rows:[['Informasi','Nilai'],['Jenis',type],['Judul',d.judul||d.nama||''],['Mapel',mapelNama(d.mapel)],['Penyusun',d.guru||''],['ID kisi-kisi',d.kisiId||d.id||''],['ID paket',d.paketId||''],['Status',d.status||''],['Nama lama',d.namaAsli||''],['Asal kisi / paket',d.asalKisi||d.asalPaket||''],['Status mutu',d.mutuV8||'Belum V8'],['Catatan','Dokumen guru untuk telaah. Rumus/HTML pada Excel adalah data sumber. Gambar dapat ditinjau melalui PDF.']]};
 }
+function sebaranSheet_(items) {
+  return {nama:'Sebaran soal',widths:[45,12,12,90],rows:[['Bentuk soal','Jumlah','Persen','Nomor soal']].concat(sebaranData_(items).map(function(s){return [s.nama,s.jumlah,s.persen+'%',s.nomor];}))};
+}
 function unduhKisiXlsx_(k) {
-  eksporXlsx_('Kisi-kisi_'+namaFileKoleksi_(k.judul)+'.xlsx',[kisiSheet_(k.mapel,k.rows),infoKoleksiSheet_(k,'Kisi-kisi')]);
+  eksporXlsx_('Kisi-kisi_'+namaFileKoleksi_(k.judul)+'.xlsx',[kisiSheet_(k.mapel,k.rows),sebaranSheet_(sebaranKisi_(k.rows)),infoKoleksiSheet_(k,'Kisi-kisi')]);
 }
 function buildKisiPrint_(k) {
   var cols=KOLOM[k.mapel].filter(function(c){return c!=='Nomor Soal';});
-  return '<div class="pr"><h1>'+esc(k.judul)+'</h1><p>Kisi-kisi · '+esc(mapelNama(k.mapel))+' · '+k.rows.length+' butir · '+esc(k.guru||'')+' · '+esc(k.id||'Belum tersimpan')+'</p>'+k.rows.map(function(r){return '<section class="q kisi-print"><h2>Butir '+esc(r['Nomor Soal'])+'</h2><table class="k"><tbody>'+cols.map(function(c){return '<tr><th style="width:33%;text-align:left;vertical-align:top">'+esc(c)+'</th><td class="rich">'+rich(c==='Cakupan Materi'?(r[c]||r._cakupan):r[c])+'</td></tr>';}).join('')+'</tbody></table></section>';}).join('')+'</div>';
+  return '<div class="pr"><h1>'+esc(k.judul)+'</h1><p>Kisi-kisi · '+esc(mapelNama(k.mapel))+' · '+k.rows.length+' butir · '+esc(k.guru||'')+' · '+esc(k.id||'Belum tersimpan')+'</p>'+sebaranHtml_(sebaranKisi_(k.rows))+k.rows.map(function(r){return '<section class="q kisi-print"><h2>Butir '+esc(r['Nomor Soal'])+'</h2><table class="k"><tbody>'+cols.map(function(c){return '<tr><th style="width:33%;text-align:left;vertical-align:top">'+esc(c)+'</th><td class="rich">'+rich(c==='Cakupan Materi'?(r[c]||r._cakupan):r[c])+'</td></tr>';}).join('')+'</tbody></table></section>';}).join('')+'</div>';
 }
 function dialogUnduhKisi(k) {
   var m=modal('<h3>Unduh kisi-kisi</h3><p class="sm">'+esc(k.judul)+' · '+k.rows.length+' butir</p><div class="col"><button class="btn g" id="kx">⬇️ Unduh Excel (.xlsx)</button><button class="btn b" id="kp">📄 Cetak / Simpan sebagai PDF</button><button class="btn ghost" id="kc2">Tutup</button></div>');
@@ -2782,7 +2815,7 @@ function paketSheets_(d) {
   var rows=(d.soal||[]).map(function(q){return Object.assign({'Nomor Soal':q.no},q.kisi||{});});
   var mr=[['Unit','Nomor','Aspek','Lulus','Bukti','Waktu telaah','Waktu persetujuan','Penelaah']];Object.keys(d.mutu||{}).forEach(function(id){var t=d.mutu[id].data;if(t)(t.summary&&t.summary.aspek||[]).forEach(function(q){Object.keys(q.aspek||{}).forEach(function(k){var a=q.aspek[k];mr.push([id,q.no,k,a.lulus?'Ya':'Tidak',a.bukti,t.reviewedAt||'',t.approvedAt||'',t.approvedBy||'']);});});});
   Object.keys(d.finalButir||{}).forEach(function(id){var t=d.finalButir[id].data;if(t)Object.keys(t.checks||{}).forEach(function(k){mr.push([t.unitId,t.no,k+' (guru)',t.checks[k]?'Ya':'Tidak',t.note,'',t.approvedAt||'',t.approvedBy||'']);});});
-  return [{nama:'Stimulus',rows:sr,widths:[18,35,95,75,40]},{nama:'Soal',rows:qr,widths:hd.map(function(c){return /Pertanyaan|Pembahasan|Prompt|Catatan/.test(c)?70:/Opsi|Pernyataan/.test(c)?42:22;})},kisiSheet_(d.mapel,rows,'Kisi-kisi (snapshot soal)'),infoKoleksiSheet_(d,'Paket soal'),{nama:'Rangkuman belajar',rows:[['Rangkuman'],[d.rangkuman||'']],widths:[100]},{nama:'Mutu V8',rows:mr,widths:[18,12,24,12,90,35,35,30]},{nama:'Riwayat revisi',rows:[['Waktu','Guru','Status','Unit AI disetujui','Butir final manual']].concat((d.riwayatRevisi||[]).map(function(r){return [r.waktu,r.guru,r.status,r.unitDisetujui,r.butirFinal||0];})),widths:[35,30,20,24]}];
+  return [sebaranSheet_(sebaranSoal_(d.soal)),{nama:'Stimulus',rows:sr,widths:[18,35,95,75,40]},{nama:'Soal',rows:qr,widths:hd.map(function(c){return /Pertanyaan|Pembahasan|Prompt|Catatan/.test(c)?70:/Opsi|Pernyataan/.test(c)?42:22;})},kisiSheet_(d.mapel,rows,'Kisi-kisi (snapshot soal)'),infoKoleksiSheet_(d,'Paket soal'),{nama:'Rangkuman belajar',rows:[['Rangkuman'],[d.rangkuman||'']],widths:[100]},{nama:'Mutu V8',rows:mr,widths:[18,12,24,12,90,35,35,30]},{nama:'Riwayat revisi',rows:[['Waktu','Guru','Status','Unit AI disetujui','Butir final manual']].concat((d.riwayatRevisi||[]).map(function(r){return [r.waktu,r.guru,r.status,r.unitDisetujui,r.butirFinal||0];})),widths:[35,30,20,24]}];
 }
 function unduhPaketXlsx_(d) {
   eksporXlsx_(namaFileKoleksi_(/^Soal /.test(d.nama)?d.nama:'Soal '+d.nama)+'.xlsx',paketSheets_(d));
