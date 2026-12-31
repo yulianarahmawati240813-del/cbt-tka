@@ -224,6 +224,14 @@ table.t td textarea{min-height:56px}
 .exm{flex:1;display:flex;gap:14px;padding:14px;min-width:0;min-height:0}
 .pane{background:#fff;border-radius:16px;box-shadow:0 8px 24px rgba(27,58,138,.1);padding:18px 24px;overflow:auto;flex:1;min-width:0;font-size:var(--fs)}
 .pane.stim{border-top:6px solid #2f5fd0}.pane.qs{border-top:6px solid #ff9f43}
+.stim-teks p{margin:0 0 .65em;text-indent:2.5em;text-align:justify;line-height:1.7;hyphens:auto}
+.stim-teks p:last-child{margin-bottom:0}
+.stim-teks.puisi p{text-indent:0;text-align:left;margin:0;hyphens:manual}
+.stim-teks table,.stim-teks li{text-indent:0;text-align:left}
+.stim-judul{text-align:center;margin-bottom:6px}
+.pane.stim>h4,.rv-stim>h3,.pr .stim>.stim-judul{text-align:center}
+.pane.stim>.fig,.rv-stim>.fig,.pr .stim>.fig,.teacher-review .stim>.fig{margin:8px auto 14px;text-align:center}
+.pane.stim>.fig img,.rv-stim>.fig img,.pr .stim>.fig img{display:block;margin:0 auto;max-width:100%;height:auto}
 .pane h4{margin:0 0 8px;color:#1b3a8a}
 .exn{width:255px;background:#fff;border-left:2px solid #dbe3f7;padding:14px;overflow:auto;flex:0 0 255px}
 .ng{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
@@ -927,6 +935,27 @@ function hydrate(el) {
   return Promise.all(ps);
 }
 function R(el) { if (!el) return Promise.resolve(); renderMath(el); return hydrate(el); }
+/* Teks stimulus: tiap Enter menjadi paragraf baru (menjorok, rata kanan kiri). Puisi tetap per baris. */
+function puisi_(s) {
+  var b = String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+  if (b.length < 4) return false;
+  var pendek = b.filter(function (x) { return x.length <= 55; }).length, titik = b.filter(function (x) { return /[.!?]["'”’)]*$/.test(x); }).length;
+  return pendek / b.length >= 0.8 && titik / b.length < 0.5;
+}
+function stimTeks(s) {
+  if (s == null || String(s).trim() === '') return '';
+  var puisi = puisi_(s), sumber = document.createElement('template'), hasil = document.createElement('div'), p = null;
+  sumber.innerHTML = rich(String(s).replace(/\r\n?/g, '\n').trim());
+  var tutup = function () { if (p && (p.textContent.trim() || p.querySelector('img'))) hasil.appendChild(p); p = null; };
+  Array.prototype.slice.call(sumber.content.childNodes).forEach(function (n) {
+    if (n.nodeName === 'BR') { if (puisi && !p) hasil.appendChild(document.createElement('br')); tutup(); return; }
+    if (/^(TABLE|UL|OL|DIV|P|H[1-6]|BLOCKQUOTE|FIGURE|PRE|CENTER|HR)$/.test(n.nodeName)) { tutup(); hasil.appendChild(n); return; }
+    if (!p) { if (n.nodeType === 3 && !n.textContent.trim()) return; p = document.createElement('p'); }
+    p.appendChild(n);
+  });
+  tutup();
+  return '<div class="rich stim-teks' + (puisi ? ' puisi' : '') + '">' + hasil.innerHTML + '</div>';
+}
 /** isi elemen dengan rich text lalu render rumus/gambar */
 function setRich(el, s) { el.innerHTML = rich(s); return R(el); }
 
@@ -1556,6 +1585,10 @@ function ta(path, label, rows, hint) {
   var r = refOf(path), v = r[0][r[1]] || '';
   return '<label class="f">' + label + (hint ? ' <span class="mut xs">' + hint + '</span>' : '') + '<textarea data-p="' + path + '" rows="' + (rows || 3) + '">' + esc(v) + '</textarea></label><div class="prev rich" data-pv="' + path + '"></div>';
 }
+function tampilPratinjau_(el, path, s) {
+  if (!/^s:.*:teks$/.test(path)) return setRich(el, s);
+  el.innerHTML = stimTeks(s); return R(el);
+}
 function tombolKunci_(q) {
   var L = q.kunciBagian || {};
   return '<div class="row" style="gap:6px;margin:6px 0;align-items:center"><span class="xs b">Kunci bagian yang sudah benar:</span>' +
@@ -1707,7 +1740,7 @@ function drawUnit(u) {
   var tk = v8Ticket_(d, u.id), sudah = !!(tk && tk.data.approved), finalTxt = sudah ? '✔ FINAL (klik untuk batalkan)' : '✅ Tandai Final';
   var h = '<div class="card top"><div class="row" style="justify-content:space-between"><h3 style="margin:0">' + (u.qs.length > 1 || d.mapel === 'bindo' ? '📖 Stimulus / Wacana' : '📄 Konteks soal') + '</h3><div class="row"><button class="btn sm b" data-an="' + u.id + '">🔎 Analisis AI (mendalam)</button><button class="btn sm o" data-regen="' + u.id + '">🤖 Buat ulang bagian ini dengan AI</button><button class="btn sm ' + (u.st.terkunci ? 'g' : 'ghost') + '" data-ks="' + u.id + '">' + (u.st.terkunci ? '🔒 Stimulus terkunci (klik untuk buka)' : '🔓 Kunci stimulus') + '</button></div></div>' +
     '<div class="xs mut">Dipakai oleh soal no. ' + u.qs.map(function (q) { return q.no; }).join(', ') + '</div>' +
-    '<label class="f mt" style="margin-top:8px">Judul<input data-p="s:' + u.id + ':judul" value="' + esc(u.st.judul || '') + '"></label>' + ta('s:' + u.id + ':teks', 'Teks stimulus', 9, '(rumus: $\\frac{1}{2}$, tabel: HTML)') + mediaBlock('s:' + u.id, u.st) + '</div>';
+    '<label class="f mt" style="margin-top:8px">Judul<input data-p="s:' + u.id + ':judul" value="' + esc(u.st.judul || '') + '"></label>' + mediaBlock('s:' + u.id, u.st) + ta('s:' + u.id + ':teks', 'Teks stimulus', 9, '(tekan Enter untuk paragraf baru · rumus: $\\frac{1}{2}$, tabel: HTML)') + '</div>';
   h += '<div class="v8-quality card top b"><div class="row"><span class="chip" id="v8unitstate">'+esc(v8StateLabel_(d,u.id))+'</span><button class="btn b sm" id="v8validate">Validasi & telaah unit</button><button class="btn o sm" id="v8luar">🌐 Telaah AI luar</button><button class="btn g sm" data-final="1">'+finalTxt+'</button><button class="btn g sm" id="v8report">Tinjau hasil / setujui</button><button class="btn ghost sm" id="v8unitpreview">👁 Pratinjau siswa</button></div><p class="xs mut">Gambar wajib hanya bila ditetapkan dalam kisi-kisi; unggah gambar eksternal pada stimulus. Seluruh unit harus lolos dan disetujui guru.</p></div>';
   u.qs.forEach(function (q) {
     var p = 'q:' + q.id;
@@ -1744,7 +1777,7 @@ function drawUnit(u) {
   $('#v8luar',ue).onclick=function(){tampilAnalisis(u,{rekomendasi:[],luar:true});};
   $('#v8report',ue).onclick=function(){v8ShowReport_(d,u,d.mutuReports&&d.mutuReports[u.id]);};
   $('#v8unitpreview',ue).onclick=function(){v8Preview_(d,u.qs[0].no);};
-  $$('[data-pv]', ue).forEach(function (el) { var r = refOf(el.getAttribute('data-pv')); setRich(el, r[0][r[1]] || ''); });
+  $$('[data-pv]', ue).forEach(function (el) { var path = el.getAttribute('data-pv'), r = refOf(path); tampilPratinjau_(el, path, r[0][r[1]] || ''); });
   hydrate(ue);
   var timers = {};
   $$('[data-p]', ue).forEach(function (el) {
@@ -1754,7 +1787,7 @@ function drawUnit(u) {
       var q0 = (parts[0] !== 's') ? d.soal.filter(function (x) { return x.id === parts[1]; })[0] : null;
       r[0][r[1]] = el.value; v8Invalidate_(u.id); if (q0) q0.cek = false;
       var pv = $('[data-pv="' + path + '"]', ue);
-      if (pv) { clearTimeout(timers[path]); timers[path] = setTimeout(function () { setRich(pv, el.value); }, 250); }
+      if (pv) { clearTimeout(timers[path]); timers[path] = setTimeout(function () { tampilPratinjau_(pv, path, el.value); }, 250); }
     };
   });
   $$('[data-up]', ue).forEach(function (b) {
@@ -1884,7 +1917,7 @@ function buildPaketPrint(d, mode) {
   if (mode === 'telaah') {
     h += '<p>Dokumen penelaahan guru · Penyusun: ' + esc(d.guru || '') + ' · ID kisi: ' + esc(d.kisiId || '-') + ' · Status: ' + esc(d.status || 'Draft') + '</p>';
     us.forEach(function(u){
-      if(u.st && (u.st.teks||u.st.gambar||u.st.promptGambar)) h+='<div class="stim"><b>'+esc(u.st.judul||'Stimulus')+'</b><div class="rich">'+rich(u.st.teks)+'</div>'+figure(u.st)+(u.st.promptGambar?'<div class="xs"><b>Prompt gambar stimulus:</b> '+esc(u.st.promptGambar)+'</div>':'')+'</div>';
+      if(u.st && (u.st.teks||u.st.gambar||u.st.promptGambar)) h+='<div class="stim"><b>'+esc(u.st.judul||'Stimulus')+'</b>'+figure(u.st)+stimTeks(u.st.teks)+(u.st.promptGambar?'<div class="xs"><b>Prompt gambar stimulus:</b> '+esc(u.st.promptGambar)+'</div>':'')+'</div>';
       u.qs.forEach(function(q){
         var k=q.kisi||{};
         h+='<section class="teacher-review"><div class="sm"><b>Detail kisi-kisi & mutu</b><table class="k">'+KOLOM[d.mapel].map(function(c){return '<tr><th style="text-align:left;width:32%">'+esc(c)+'</th><td>'+esc(k[c]||(c==='Cakupan Materi'?k._cakupan:'')||'—')+'</td></tr>';}).join('')+'</table><p><b>Mutu:</b> '+esc(d.mutu&&d.mutu[u.id]&&d.mutu[u.id].data&&d.mutu[u.id].data.approved?'Lulus internal dan disetujui guru':'Belum disetujui V8')+'</p></div>'+soalPrintHtml(q,u.st,true)+'<div><b>Kunci: </b>'+esc(kunciText(q))+'</div>'+pembahasanHtml(q.pembahasan||'Belum tersedia')+(q.promptGambar?'<div class="xs"><b>Prompt gambar:</b> '+esc(q.promptGambar)+'</div>':'')+(q.catatan&&q.catatan.length?'<div class="xs"><b>Catatan:</b> '+esc([].concat(q.catatan).join(' | '))+'</div>':'')+v8PrintEvidence_(d,u.id,q.no)+'</section>';
@@ -1895,7 +1928,7 @@ function buildPaketPrint(d, mode) {
     h += '<h2>Soal</h2>';
     us.forEach(function (u) {
       var perlu = (u.st && (u.st.teks || u.st.gambar));
-      if (perlu) h += '<div class="stim">' + (u.st.judul ? '<b>' + esc(u.st.judul) + '</b><br>' : '') + '<div class="rich">' + rich(u.st.teks) + '</div>' + figure(u.st) + '</div>';
+      if (perlu) h += '<div class="stim">' + (u.st.judul ? '<div class="stim-judul"><b>' + esc(u.st.judul) + '</b></div>' : '') + figure(u.st) + stimTeks(u.st.teks) + '</div>';
       u.qs.forEach(function (q) { h += soalPrintHtml(q, u.st); });
     });
   }
@@ -3391,7 +3424,7 @@ function drawQ() {
   var q = P.v.soal[P.cur], st = P.v.stimuli[q.stimulusId], box = $('#exm');
   var qh = '<div class="pane qs"><div class="rich" style="margin-bottom:10px">' + rich(q.pertanyaan) + '</div>' + figure(q) + inputHtml(q) + '</div>';
   var has = st && (st.teks || st.gambar);
-  box.innerHTML = (has ? '<div class="pane stim" id="stp"><h4>' + esc(st.judul || 'Bacaan') + '</h4><div class="rich">' + rich(st.teks) + '</div>' + figure(st) + '</div>' : '') + qh;
+  box.innerHTML = (has ? '<div class="pane stim" id="stp"><h4>' + esc(st.judul || 'Bacaan') + '</h4>' + figure(st) + stimTeks(st.teks) + '</div>' : '') + qh;
   R(box);
   var nl = $('#nomorLbl'); if (nl) nl.textContent = 'Soal nomor ' + (P.cur + 1) + ' dari ' + P.v.soal.length;
   var qs = $$('.qs', box)[0];
@@ -3673,7 +3706,7 @@ function reviewBodyHtml_(h, forPdf) {
     var st = (rv.stimuli || {})[q.stimulusId];
     if (st && !seen[q.stimulusId] && (st.teks || st.gambar)) {
       seen[q.stimulusId] = true;
-      html += '<section class="rv-stim"><h3>' + esc(st.judul || 'Stimulus / konteks soal') + '</h3><div class="rich">' + rich(st.teks) + '</div>' + figure(st) + '</section>';
+      html += '<section class="rv-stim"><h3>' + esc(st.judul || 'Stimulus / konteks soal') + '</h3>' + figure(st) + stimTeks(st.teks) + '</section>';
     }
     var stt = { benar: ['g', 'Benar'], sebagian: ['y', 'Sebagian benar'], salah: ['r', 'Salah'], kosong: ['gr', 'Tidak dijawab'] }[q.status] || ['gr', 'Hasil'];
     var body = '';
@@ -4013,7 +4046,7 @@ function v8Preview_(d,startNo){
     var raw=qs[idx];if(!raw)return;
     var q=Object.assign({},raw,{qid:'preview-'+raw.id,pernyataan:(raw.pernyataan||[]).map(function(p,i){return Object.assign({},p,{i:i});})}),st=d.stimuli.find(function(s){return s.id===q.stimulusId;});
     body.classList.toggle('v8-mobile',mobile);
-    body.innerHTML=(st&&(st.teks||st.gambar)?'<div class="pane stim"><h4>'+esc(st.judul||'Bacaan')+'</h4><div class="rich">'+rich(st.teks)+'</div>'+figure(st)+'</div>':'')+'<div class="pane qs"><div class="rich" style="margin-bottom:10px">'+rich(q.pertanyaan)+'</div>'+figure(q)+inputHtml(q,answers)+'</div>';
+    body.innerHTML=(st&&(st.teks||st.gambar)?'<div class="pane stim"><h4>'+esc(st.judul||'Bacaan')+'</h4>'+figure(st)+stimTeks(st.teks)+'</div>':'')+'<div class="pane qs"><div class="rich" style="margin-bottom:10px">'+rich(q.pertanyaan)+'</div>'+figure(q)+inputHtml(q,answers)+'</div>';
     $('#v8pvnum',m.el).textContent='Soal '+q.no+' dari '+qs.length;$('#v8pvjump',m.el).value=String(idx);$('#v8prev',m.el).disabled=idx===0;$('#v8next',m.el).disabled=idx===qs.length-1;
     R(body);
     $$('input[data-k]',body).forEach(function(el){el.onchange=function(){var k=el.getAttribute('data-k');if(q.tipe==='PG'){if(el.checked)answers[q.qid]=k;}else{var a=Array.isArray(answers[q.qid])?answers[q.qid].slice():[],i=a.indexOf(k);if(el.checked&&i<0)a.push(k);if(!el.checked&&i>=0)a.splice(i,1);answers[q.qid]=a;}$$('.student-opt',body).forEach(function(row){row.classList.toggle('on',row.querySelector('input').checked);});};});
