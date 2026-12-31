@@ -1437,6 +1437,36 @@ function panelKumpul_(kisi, kisiId) {
     });
   };
 }
+// Cocokkan hasil AI dengan kisi-kisi; yang belum sesuai diperbaiki satu kali lalu diperiksa lagi.
+async function selaraskanKisi_(mapel, r, kabar) {
+  var tandai = function (q, teks) { q.cek = true; q.catatan = (q.catatan || []).concat([teks]); };
+  var cek = function (daftar) { return api('soalSelaras', { mapel: mapel, stimuli: r.stimuli, soal: daftar }, { retry: 0 }); };
+  var beda;
+  try {
+    kabar('mencocokkan dengan kisi-kisi...');
+    beda = (await cek(r.soal)).rows.filter(function (x) { return x.sesuai === false; });
+  } catch (e) { r.soal.forEach(function (q) { tandai(q, 'Kesesuaian dengan kisi-kisi belum diperiksa AI. Tekan tombol telaah pada bagian ini.'); }); return r; }
+  if (!beda.length) return r;
+  var cari = function (no) { return beda.filter(function (x) { return x.no === no; })[0]; };
+  for (var s = 0; s < r.stimuli.length; s++) {
+    var st = r.stimuli[s], qs = r.soal.filter(function (q) { return q.stimulusId === st.id; });
+    var rek = qs.filter(function (q) { return cari(q.no); }).map(function (q) { var x = cari(q.no); return { id: 'S' + q.no, target: q.no, aspek: 'Kesesuaian kisi-kisi: ' + x.komponen, temuan: x.temuan, saran: x.saran, sumber: 'AI', pakai: true }; });
+    if (!rek.length) continue;
+    // Stimulus ikut diperbaiki bila soalnya tunggal (Matematika) atau seluruh soal dalam wacana meleset.
+    if (mapel === 'mtk' || rek.length === qs.length) rek.push({ id: 'ST' + st.id, target: 'stimulus', aspek: 'Kesesuaian kisi-kisi', temuan: 'Sesuaikan stimulus dengan kartu spesifikasi (jenis teks, tema atau konteks) hanya bila memang belum sesuai.', saran: '', sumber: 'AI', pakai: true });
+    try {
+      kabar('memperbaiki soal no. ' + rek.filter(function (x) { return x.target !== 'stimulus'; }).map(function (x) { return x.target; }).join(', ') + ' agar sesuai kisi-kisi...');
+      var h = await api('soalPerbaiki', { mapel: mapel, stimulus: st, soal: qs, rekomendasi: rek }, { retry: 0 });
+      if (h.stimulus) Object.assign(st, h.stimulus);
+      (h.soal || []).forEach(function (u) { r.soal = r.soal.map(function (q) { return q.no === u.no ? u : q; }); });
+    } catch (e) {}
+  }
+  try {
+    var ulang = r.soal.filter(function (q) { return cari(q.no); });
+    (await cek(ulang)).rows.forEach(function (x) { if (x.sesuai === false) r.soal.filter(function (q) { return q.no === x.no; }).forEach(function (q) { tandai(q, 'Belum sesuai kisi-kisi (' + x.komponen + '): ' + x.temuan + (x.saran ? ' Saran: ' + x.saran : '')); }); });
+  } catch (e) { r.soal.forEach(function (q) { if (cari(q.no)) tandai(q, 'Sudah diperbaiki, tetapi belum diperiksa ulang: ' + cari(q.no).temuan); }); }
+  return r;
+}
 async function generateSoal(kisi, kisiId, batches) {
   if (!S.hasKey) { toast('API Key AI belum diisi admin. Gunakan "Lengkapi dengan AI luar".', 'er'); return; }
   var m = modal('<h3>🤖 AI sedang membuat soal</h3><p class="sm mut">Jangan tutup halaman ini. Soal dibuat sedikit demi sedikit dan langsung disimpan.</p><div class="prog"><i id="gp" style="width:0%"></i></div><div class="sm b mt" id="gt" style="margin-top:8px"></div><div id="gl" class="xs mut mt" style="margin-top:8px;max-height:160px;overflow:auto"></div>', { static: true });
@@ -1452,6 +1482,7 @@ async function generateSoal(kisi, kisiId, batches) {
       try {
         var hindari = Object.keys(kumpulBaca_(kisiId).stimuli).map(function (x) { var st = kumpulBaca_(kisiId).stimuli[x]; return st.judul || String(st.teks || '').slice(0, 60); });
         var r = await api('soalGenerate', { mapel: kisi.mapel, rows: rs, hindari: hindari }, { retry: 0 });
+        r = await selaraskanKisi_(kisi.mapel, r, function (t) { if ($('#gt')) $('#gt').textContent = 'Bagian ' + (i + 1) + ' dari ' + batches.length + ': ' + t; });
         var n = kumpulTambah_(kisi, kisiId, r);
         log(n === rs.length ? '✅ Soal no. ' + rentangNo_(rs) : '⚠️ ' + n + ' dari ' + rs.length + ' soal lengkap (no. ' + rentangNo_(rs) + '). Sisanya dapat dibuat lagi.');
         pesan = n === rs.length ? pesan : 'Sebagian soal dari AI belum lengkap.';
@@ -1742,7 +1773,7 @@ function drawUnit(u) {
       confirmBox('AI akan menulis ulang stimulus dan semua soal pada bagian ini. Isi lama akan diganti. Lanjutkan?', 'Buat ulang').then(function (y) {
         if (!y) return;
         var rows = u.qs.map(function (q) { return q.kisi; });
-        call('soalGenerate', { mapel: d.mapel, rows: rows }, 'AI menulis ulang bagian ini...', { retry: 0 }).then(function (r) {
+        call('soalGenerate', { mapel: d.mapel, rows: rows }, 'AI menulis ulang bagian ini...', { retry: 0 }).then(function (r) { loading(true, 'Mencocokkan dengan kisi-kisi...'); return selaraskanKisi_(d.mapel, r, function (t) { loading(true, t); }).then(function (x) { loading(false); return x; }); }).then(function (r) {
           var ids = u.qs.map(function (q) { return q.id; });
           var pos = d.soal.map(function (x) { return x.id; }).indexOf(ids[0]);
           d.soal = d.soal.filter(function (x) { return ids.indexOf(x.id) < 0; });
