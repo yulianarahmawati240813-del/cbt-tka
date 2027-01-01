@@ -3228,7 +3228,7 @@ function tampilAnalisis(u, a) {
     '<div class="card" style="background:#f4f1ff;margin-top:10px"><b>Perbaiki dengan AI aplikasi</b><div class="row" style="margin-top:6px"><button class="btn g" id="an1">🔧 Perbaiki sesuai rekomendasi terpilih</button></div></div>' +
     '<div class="card" style="background:#fff7e6;margin-top:10px"><b>Atau perbaiki dengan AI di luar aplikasi</b><div class="sm mut" style="margin:4px 0 6px">Salin prompt, tempel ke ChatGPT, Gemini, atau Claude, lalu tempel jawabannya di sini.</div><button class="btn o" id="an2">📋 Salin prompt perbaikan</button><textarea id="an3" rows="4" placeholder="Tempel SELURUH jawaban AI perbaikan di sini." style="width:100%;margin-top:8px;font-family:monospace;font-size:.82rem"></textarea><div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn ghost" id="an5">📂 Unggah berkas jawaban</button> <button class="btn b" id="an4">✅ Terapkan hasil AI luar</button></div></div>' +
     '<details class="card" style="margin-top:10px"' + (a.gagal || a.luar ? ' open' : '') + '><summary class="b" style="cursor:pointer">🌐 Telaah (cari kekurangan) dengan AI di luar aplikasi</summary><div class="sm mut" style="margin:4px 0 6px">Tidak memakai kuota aplikasi. Bila soal bergambar, lampirkan juga gambarnya ke AI luar.</div><button class="btn o" id="an6">📋 Salin prompt telaah</button><textarea id="an7" rows="4" placeholder="Tempel jawaban telaah (JSON) di sini." style="width:100%;margin-top:8px;font-family:monospace;font-size:.82rem"></textarea><div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn b" id="an8">Tampilkan rekomendasi</button></div></details>' +
-    '<div class="row" style="justify-content:flex-end;margin-top:10px">' + (final ? '<span class="chip g">Sudah FINAL</span>' : '<button class="btn g" id="anF">✅ Tandai Final</button>') + '<button class="btn ghost" id="an0">Tutup</button></div>', { wide: true, static: true });
+    '<div class="row" style="justify-content:flex-end;margin-top:10px">' + (final ? '<span class="chip g">Sudah FINAL</span><button class="btn o" id="anB">🔓 Buka kunci final</button>' : '<button class="btn g" id="anF">✅ Tandai Final</button>') + '<button class="btn ghost" id="an0">Tutup</button></div>', { wide: true, static: true });
   function gambar(skor, ringkas) {
     var grup = {}, urut = [];
     rek.forEach(function (r) { var k = r.target === 'stimulus' ? 'Stimulus' : r.target === 'semua' ? 'Semua bagian' : 'Soal no. ' + r.target; if (!grup[k]) { grup[k] = []; urut.push(k); } grup[k].push(r); });
@@ -3242,6 +3242,9 @@ function tampilAnalisis(u, a) {
   }
   gambar(a.skor, a.ringkas);
   $('#an0', m.el).onclick = m.close;
+  if ($('#anB', m.el)) $('#anB', m.el).onclick = function () {
+    v8Invalidate_(u.id); editorSoal(); m.close(); a.rekomendasi = rek; tampilAnalisis(u, a); toast('Kunci final dibuka. Silakan perbaiki.');
+  };
   if ($('#anF', m.el)) $('#anF', m.el).onclick = function () { m.close(); v8Final_(S.draft, u); };
   $('#anA', m.el).onclick = function () {
     var tx = $('#anC', m.el).value.trim(); if (!tx) { toast('Tulis catatan perbaikan dulu.', 'er'); return; }
@@ -3284,28 +3287,34 @@ function tampilAnalisis(u, a) {
 /* ---------- Cek kunci dan pembahasan sebelum soal terbit atau dipakai ---------- */
 function cekKunciModal_(d, opsi) {
   opsi = opsi || {};
-  var status = {}, jalan = false, luar = null, tempel = '';
+  var status = {}, jalan = false, luar = null, tempel = '', dibuka = {}, massal = false;
   var diEditor = d === S.draft;
   var muatan = function (soal) { return { stimuli: d.stimuli, soal: soal }; };
   var belum = function () { return d.soal.filter(function (q) { return !(status[q.no] && status[q.no].ok); }); };
   var m = modal('<h3>🔑 Cek kunci dan pembahasan</h3><div class="sm mut">Soal baru bisa diterbitkan dan dipakai ujian setelah semua nomor berstatus ✅. AI membantu, tetapi bisa keliru: keputusan akhir ada pada guru.</div>' +
     '<div class="row" style="gap:6px;margin:10px 0"><b id="ckN" class="grow"></b><button class="btn b sm" id="ckA">🤖 Cek dengan AI aplikasi</button></div>' +
+    '<div class="row" style="gap:6px;margin-bottom:8px" id="ckB"></div>' +
     '<div class="rekbox" id="ckL" style="max-height:38vh;overflow:auto"></div>' +
     '<details class="card" style="margin-top:8px"><summary class="b" style="cursor:pointer">🌐 Cek dengan AI di luar aplikasi (tanpa kuota)</summary><div class="sm mut">Prompt berisi nomor yang belum ✅. Lampirkan juga gambar soalnya.</div><button class="btn o sm" id="ckP">📋 Salin prompt cek</button><textarea id="ckT" rows="3" placeholder="Tempel jawaban AI (JSON) di sini." style="width:100%;margin-top:6px"></textarea><button class="btn b sm" id="ckI">Terapkan hasil cek</button></details>' +
     '<div class="card" style="margin-top:8px;background:#fff7e6"><label class="row sm b"><input type="checkbox" id="ckY"> Saya sudah menghitung sendiri soal, kunci, dan pembahasan nomor yang saya tandai benar.</label><button class="btn ghost sm" id="ckS" style="margin-top:6px">Tandai benar semua nomor tersisa yang tidak dipersoalkan AI</button></div>' +
-    '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn ghost" id="ckX">Tutup</button></div>', { wide: true, static: true });
+    '<div class="row" style="justify-content:flex-end;gap:6px;margin-top:10px">' + (diEditor ? '<button class="btn g" id="ckD">💾 Simpan draft</button>' : '') + '<button class="btn ghost" id="ckX">Tutup</button></div>', { wide: true, static: true });
   var el = function (id) { return $('#' + id, m.el); };
   function gambar() {
     var sisa = belum().length;
     el('ckN').textContent = sisa ? (d.soal.length - sisa) + ' dari ' + d.soal.length + ' sudah dicek' : '✅ Semua ' + d.soal.length + ' nomor sudah dicek';
     el('ckL').innerHTML = d.soal.map(function (q) {
       var r = status[q.no] || {}, kunci = q.tipe === 'KATEGORI' ? (q.kunci || []).join(' ') : [].concat(q.kunci || []).join(', ');
-      return '<div class="card" style="margin-bottom:6px;padding:8px"><div class="row" style="gap:6px"><b>No. ' + q.no + '</b><span class="xs mut grow">Kunci: ' + esc(kunci) + '</span>' +
+      return '<div class="card" style="margin-bottom:6px;padding:8px"><div class="row" style="gap:6px"><b>No. ' + q.no + '</b><span class="xs mut grow">Kunci: ' + esc(kunci) + '</span>' + chipKunci(q) +
         (r.ok ? '<span class="chip g">✅ dicek ' + esc(r.oleh) + '</span>' : (r.pesan ? '<span class="chip r">⚠️ periksa</span>' : '<span class="chip y">belum dicek</span>')) +
         (r.ok ? '' : '<button class="btn sm ghost" data-ck="' + q.no + '">Saya sudah hitung, benar</button>') + (opsi.buka ? '<button class="btn sm ghost" data-bk="' + q.no + '">Buka soal</button>' : '') + '</div>' +
         (r.pesan ? '<div class="sm" style="margin-top:4px">' + esc(r.pesan) + '</div>' : '') +
-        (r.perbaikan ? '<div class="sm b" style="margin-top:4px">' + esc(r.perbaikan) + '</div>' : '') + tombolPerbaikan(q, r) + '</div>';
+        (r.perbaikan ? '<div class="sm b" style="margin-top:4px">' + esc(r.perbaikan) + '</div>' : '') + tombolPerbaikan(q, r) + tombolKunciLagi(q) + '</div>';
     }).join('');
+    var n = bermasalah().length;
+    el('ckB').innerHTML = diEditor && n ? '<button class="btn g sm" id="ckM"' + (massal ? ' disabled' : '') + '>🔓🔧 Buka kunci &amp; perbaiki semua yang bermasalah (' + n + ' nomor)</button>' : '';
+    if ($('#ckM', m.el)) $('#ckM', m.el).onclick = perbaikiSemua;
+    $$('[data-bu]', m.el).forEach(function (b) { b.onclick = function () { var no = Number(b.getAttribute('data-bu')); bukaKunci(no); gambar(); toast('Kunci soal no. ' + no + ' dibuka. Silakan perbaiki.'); }; });
+    $$('[data-kl]', m.el).forEach(function (b) { b.onclick = function () { b.disabled = true; kunciLagi(Number(b.getAttribute('data-kl'))); }; });
     $$('[data-ck]', m.el).forEach(function (b) { b.onclick = function () { manual(d.soal.filter(function (q) { return q.no == b.getAttribute('data-ck'); })); }; });
     $$('[data-bk]', m.el).forEach(function (b) { b.onclick = function () { m.close(); opsi.buka(Number(b.getAttribute('data-bk'))); }; });
     $$('[data-pa]', m.el).forEach(function (b) { b.onclick = function () { perbaikiApp(Number(b.getAttribute('data-pa'))); }; });
@@ -3315,26 +3324,83 @@ function cekKunciModal_(d, opsi) {
     var tx = $('#ckPT', m.el); if (tx) tx.oninput = function () { tempel = tx.value; };
     $$('[data-be]', m.el).forEach(function (b) { b.onclick = function () { m.close(); d.u = ((d.stimuli || [])[0] || {}).id; S.draft = d; renderGuru('soal'); cekKunciModal_(S.draft, { buka: bukaNomor_ }); }; });
   }
+  /* ---------- buka kunci dari jendela ini ---------- */
+  function unitNo(no) { return unitsOf(d).filter(function (x) { return x.qs.some(function (q) { return q.no === no; }); })[0]; }
+  function bagianKunci(q) { var L = q.kunciBagian || {}; return ['pertanyaan', 'opsi', 'kunci', 'pembahasan'].filter(function (k) { return L[k]; }); }
+  function terkunci(q) { return unitFinal_(d, unitNo(q.no)) || bagianKunci(q).length > 0; }
+  function bermasalah() { return d.soal.filter(function (q) { var r = status[q.no]; return r && !r.ok && r.pesan; }); }
+  function chipKunci(q) {
+    if (!diEditor) return '';
+    if (unitFinal_(d, unitNo(q.no))) return '<span class="chip g">🔒 FINAL</span>';
+    var b = bagianKunci(q); return b.length ? '<span class="chip y">🔒 dikunci: ' + b.join(', ') + '</span>' : '';
+  }
+  // Status kunci sebelumnya diingat agar bisa dikunci kembali setelah diperbaiki.
+  function bukaKunci(no) {
+    var u = unitNo(no), q = d.soal.filter(function (x) { return x.no === no; })[0];
+    var s = dibuka[u.id] || (dibuka[u.id] = { final: false, bagian: {} });
+    if (unitFinal_(d, u)) { s.final = true; v8Invalidate_(u.id); }
+    if (bagianKunci(q).length) { s.bagian[q.id] = q.kunciBagian; kunciSoal_(q, false); }
+    d.u = u.id; editorSoal();
+  }
+  function kunciLagi(no) {
+    var u = unitNo(no), s = dibuka[u.id];
+    if (!s) return;
+    u.qs.forEach(function (q) { if (s.bagian[q.id]) q.kunciBagian = s.bagian[q.id]; });
+    d.u = u.id;
+    if (s.final && !unitFinal_(d, u)) { v8Final_(d, u, function () { if (unitFinal_(d, u)) delete dibuka[u.id]; gambar(); }); return; }
+    delete dibuka[u.id]; editorSoal(); gambar();
+  }
+  function tombolKunciLagi(q) {
+    var u = diEditor && unitNo(q.no), s = u && dibuka[u.id];
+    if (!s || terkunci(q)) return '';
+    return '<div style="margin-top:6px"><button class="btn sm ghost" data-kl="' + q.no + '">🔒 ' + (s.final ? 'Kunci Final lagi' + (u.qs.length > 1 ? ' (no. ' + u.qs.map(function (x) { return x.no; }).join(', ') + ')' : '') : 'Kunci lagi') + '</button></div>';
+  }
+  async function perbaikiSemua() {
+    var daftar = bermasalah().map(function (q) { return { no: q.no, pesan: status[q.no].pesan }; });
+    var terkunciN = daftar.filter(function (x) { return terkunci(d.soal.filter(function (q) { return q.no === x.no; })[0]); }).length;
+    var ya = await confirmBox('AI akan memperbaiki ' + daftar.length + ' nomor: ' + daftar.map(function (x) { return x.no; }).join(', ') + '.' + (terkunciN ? ' Kunci pada ' + terkunciN + ' nomor akan dibuka lebih dahulu.' : ''), 'Perbaiki');
+    if (!ya || !m.el.isConnected) return;
+    massal = true; var beres = [], gagal = [];
+    for (var i = 0; i < daftar.length && m.el.isConnected; i++) {
+      var no = daftar[i].no;
+      try {
+        bukaKunci(no);
+        var b = bahan(no, daftar[i].pesan);
+        loading(true, 'AI memperbaiki soal no. ' + no + ' (' + (i + 1) + ' dari ' + daftar.length + ')...');
+        var r = await perbaikiAI_(b.pl, function (t) { loading(true, t); });
+        loading(false); terpasang(b.u, r, true); beres.push(no);
+      } catch (e) {
+        loading(false); gagal.push('no. ' + no + ' (' + e.message + ')');
+        if (e.code === 'NOKEY' || e.code === 'AI_QUOTA') break;
+      }
+    }
+    massal = false; gambar();
+    toast((beres.length ? 'Diperbaiki: no. ' + beres.join(', ') + '. Cek lagi kuncinya, lalu Simpan draft. ' : '') + (gagal.length ? 'Belum berhasil: ' + gagal.join('; ') : ''), gagal.length ? 'er' : undefined);
+  }
   /* ---------- perbaikan sesuai hasil cek kunci ---------- */
   function tombolPerbaikan(q, r) {
     if (r.ok || !r.pesan) return '';
     if (!diEditor) return d.edit ? '<div class="row" style="margin-top:6px"><button class="btn sm g" data-be="1">✏️ Buka di editor untuk memperbaiki</button></div>' : '<div class="xs mut" style="margin-top:6px">Untuk memperbaiki, buka Koleksi Soal lalu gunakan Salin & edit.</div>';
+    if (terkunci(q)) {
+      var u = unitNo(q.no);
+      return '<div style="margin-top:6px"><button class="btn sm g" data-bu="' + q.no + '">🔓 Buka kunci' + (unitFinal_(d, u) ? ' final' : '') + '</button>' + (unitFinal_(d, u) && u.qs.length > 1 ? '<span class="xs mut"> berlaku untuk satu wacana (no. ' + u.qs.map(function (x) { return x.no; }).join(', ') + ')</span>' : '') + '</div>';
+    }
     return '<div class="row" style="gap:6px;margin-top:6px"><button class="btn sm g" data-pa="' + q.no + '">🔧 Perbaiki dengan AI aplikasi</button><button class="btn sm o" data-pl="' + q.no + '">🌐 Perbaiki dengan AI luar</button></div>' +
       (luar === q.no ? '<div style="margin-top:6px"><button class="btn sm o" data-ps="' + q.no + '">📋 Salin prompt perbaikan</button><textarea id="ckPT" rows="4" placeholder="Tempel SELURUH jawaban AI perbaikan di sini." style="width:100%;margin-top:6px;font-family:monospace;font-size:.82rem">' + esc(tempel) + '</textarea><button class="btn sm b" data-pt="' + q.no + '">Terapkan perbaikan</button></div>' : '');
   }
-  function bahan(no) {
+  function bahan(no, pesan) {
     var u = unitsOf(d).filter(function (x) { return x.qs.some(function (q) { return q.no === no; }); })[0];
-    var rek = [{ id: 'K' + no, target: no, aspek: 'Kunci jawaban dan pembahasan', temuan: status[no].pesan, saran: 'Hitung ulang dari stimulus. Perbaiki kunci dan pembahasan, serta opsi atau pertanyaan bila tidak ada jawaban yang tepat. Bila kunci tertulis ternyata benar, pertahankan kunci dan perjelas pembahasan.', sumber: 'AI', pakai: true }];
+    var rek = [{ id: 'K' + no, target: no, aspek: 'Kunci jawaban dan pembahasan', temuan: pesan || status[no].pesan, saran: 'Hitung ulang dari stimulus. Perbaiki kunci dan pembahasan, serta opsi atau pertanyaan bila tidak ada jawaban yang tepat. Bila kunci tertulis ternyata benar, pertahankan kunci dan perjelas pembahasan.', sumber: 'AI', pakai: true }];
     var pl = unitPayload(u); pl.rekomendasi = rek;
     return { u: u, rek: rek, pl: pl };
   }
-  function terpasang(u, r) {
+  function terpasang(u, r, diam) {
     d.u = u.id;
     var ubah = pasangPerbaikan_(u, r);
     var nos = r.stimulus ? u.qs.map(function (q) { return q.no; }) : (r.soal || []).map(function (q) { return Number(q.no); });
     nos.forEach(function (n) { status[n] = { no: n, ok: false, pesan: '', perbaikan: '✏️ Sudah diperbaiki (' + ubah.join('; ') + '). Cek lagi dengan AI atau hitung sendiri, lalu Simpan draft.' }; });
     luar = null; tempel = '';
-    editorSoal(); gambar(); toast('Perbaikan diterapkan.');
+    editorSoal(); gambar(); if (!diam) toast('Perbaikan diterapkan.');
   }
   function perbaikiApp(no) {
     var b = bahan(no);
@@ -3373,6 +3439,7 @@ function cekKunciModal_(d, opsi) {
   el('ckP').onclick = function () { if (!belum().length) return; call('cekPrompt', muatan(belum()), 'Menyiapkan prompt...').then(function (r) { copyText(r.prompt); }).catch(function () {}); };
   el('ckI').onclick = function () { var p = muatan(d.soal); p.text = el('ckT').value; call('cekImport', p, 'Membaca hasil cek...').then(function (r) { el('ckT').value = ''; terima(r.rows); }).catch(function () {}); };
   el('ckX').onclick = m.close;
+  if (el('ckD')) el('ckD').onclick = function () { var s = $('#sd'); if (s) s.click(); else toast('Tutup jendela ini, lalu klik Simpan draft.', 'er'); };
   gambar();
   call('cekStatus', muatan(d.soal), 'Memuat status cek...').then(function (r) { r.rows.forEach(function (x) { if (x.ok || !status[x.no]) status[x.no] = x; }); gambar(); }).catch(function () {});
 }
@@ -4224,9 +4291,10 @@ function v8StatusChip_(d,id){var l=v8StateLabel_(d,id);return '<span class="chip
 function v8UpdateCount_(d){var b=$('#v8cnt');if(b){var us=unitsOf(d);b.textContent=us.filter(function(u){var t=v8Ticket_(d,u.id);return t&&t.data.approved;}).length+' / '+us.length+' unit disetujui';}}
 var VERSI_LAYAR='2.0';
 // Satu klik: status langsung berubah. Klik lagi pada soal final untuk membatalkan.
-function v8Final_(d,u){
+function v8Final_(d,u,selesai){
+  var lanjut=function(){if(selesai)selesai();};
   var no=u.qs.map(function(q){return q.no;}).join(', '), t=v8Ticket_(d,u.id);
-  if(t&&t.data.approved){v8Invalidate_(u.id);editorSoal();toast('Status final soal no. '+no+' dibatalkan.');return;}
+  if(t&&t.data.approved){v8Invalidate_(u.id);editorSoal();toast('Status final soal no. '+no+' dibatalkan.');lanjut();return;}
   call('mutuFinal',Object.assign(v8Payload_(d,u),{confirm:true,abaikan:true}),'Menandai final...',{retry:0}).then(function(r){
     if(!r||!r.ticket){v8Alasan_('Soal no. '+no+' belum bisa difinalkan','Siswa tidak bisa mengerjakan soal ini. Perbaiki dulu, lalu klik Tandai Final lagi:',(r&&(r.ditolak||r.peringatan))||['Kode server (Kode.gs / ValidasiTKA.gs) belum versi terbaru. Terapkan versi baru.']);return;}
     d.mutu=d.mutu||{};d.mutu[u.id]=r.ticket;if(d.mutuReports)delete d.mutuReports[u.id];
@@ -4234,7 +4302,8 @@ function v8Final_(d,u){
     editorSoal();toast('Soal no. '+no+' sudah FINAL. Klik Simpan draft agar status tersimpan.');
     var c=r.ticket.data.diabaikan||[];
     if(c.length)v8Alasan_('Soal no. '+no+' sudah final, dengan catatan','Status sudah berubah. Catatan berikut hanya pengingat:',c);
-  }).catch(function(e){v8Alasan_('Soal no. '+no+' gagal difinalkan','Pesan dari server:',[e.message]);});
+    lanjut();
+  }).catch(function(e){v8Alasan_('Soal no. '+no+' gagal difinalkan','Pesan dari server:',[e.message]);lanjut();});
 }
 function v8Alasan_(judul,ket,daftar){
   var m=modal('<h3>'+esc(judul)+'</h3><p class="sm">'+esc(ket)+'</p><div class="catat"><ul>'+daftar.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div><div class="row mt" style="justify-content:flex-end"><button class="btn ghost" id="alx">Tutup</button></div>',{static:true});
