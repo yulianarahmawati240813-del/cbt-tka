@@ -1715,6 +1715,50 @@ VIEWS.soal = function () {
 function bukaNomor_(no) { var d = S.draft, u = unitsOf(d).filter(function (x) { return x.qs.some(function (q) { return q.no === no; }); })[0]; if (u) { d.u = u.id; editorSoal(); } }
 function kodeKisi_(id) { return String(id || '').slice(-5).toUpperCase(); }
 function namaSoalKlien_(mapel, kisiId) { return 'Soal ' + mapelNama(mapel) + ' ' + kodeKisi_(kisiId); }
+/* ---------- Kebocoran: rangkuman tidak boleh memuat butir soal ujian ---------- */
+function rataKata_(t) { return ' ' + String(t == null ? '' : t).replace(/<[^>]*>/g, ' ').toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]+/g, ' ').trim() + ' '; }
+// Istilah umum pelajaran: boleh (dan harus) muncul di materi.
+var KONSEP_UMUM_ = /^(ide pokok|gagasan (utama|pokok)|kalimat (utama|tanya|perintah|berita)|paragraf|teks|kata (umum|khusus|sifat|kerja|benda|depan|hubung|kunci|baku)|sebab|akibat|sebab akibat|fakta|opini|latar|tokoh|watak|amanat|tema|benar|salah|persegi|persegi panjang|segitiga|jajargenjang|trapesium|belah ketupat|lebih (besar|kecil) dari|sama dengan|kecuali|tidak|bukan)$/;
+// Kata atau ungkapan yang menjadi sasaran soal ujian.
+function istilahSoal_(soal) {
+  var out = [], ada = {};
+  var tambah = function (x) { var k = rataKata_(x).trim(); if (k.length < 4 || k.split(' ').length > 8 || /^[\d ]+$/.test(k) || /\d/.test(k) || KONSEP_UMUM_.test(k) || ada[k]) return; ada[k] = 1; out.push(k); };
+  (soal || []).forEach(function (q) {
+    var tanya = String(q.pertanyaan || ''), m;
+    var re = /["\u201c\u2018]([^"\u201c\u201d\u2018\u2019\n]{3,60})["\u201d\u2019]|(?:^|\s)'([^'\n]{3,60})'|<(b|i|u|em|strong)>([^<]{3,60})<\/\3>/gi;
+    while ((m = re.exec(tanya))) tambah(m[1] || m[2] || m[4]);
+    var re2 = /\b(?:ungkapan|istilah|frasa|peribahasa|kata)\s+([a-z-]+(?: [a-z-]+){0,2}?)\s+(?=pada\b|dalam\b|adalah\b|di\b|tersebut\b|berikut\b|bermakna\b|berarti\b)/gi;
+    while ((m = re2.exec(tanya.replace(/<[^>]*>/g, ' ')))) { if (!/^(yang|tersebut|itu|ini|tepat|sesuai|berikut|tersebut)\b|\b(yang|tepat)\b/i.test(m[1])) tambah(m[1]); }
+    var soalKata = /ungkapan|makna|arti|sinonim|antonim|persamaan|lawan kata|kata (umum|khusus)|istilah|peribahasa|kiasan/i.test(tanya + ' ' + String((q.kisi || {})['Indikator Soal'] || ''));
+    ((q.tipe === 'KATEGORI' ? q.pernyataan : q.opsi) || []).forEach(function (o) {
+      var k = rataKata_(o && o.teks).trim(), n = k ? k.split(' ').length : 0;
+      if ((n >= 2 && n <= 8) || (n === 1 && soalKata && k.length >= 5)) tambah(k);
+    });
+  });
+  return out;
+}
+function bocorRangkuman_(teks, stimuli, soal) {
+  var isi = rataKata_(teks), out = [], math = (soal || []).some(function (q) { var e = (q.kisi || {})['Elemen/Materi']; return !!e; });
+  if (!isi.trim()) return out;
+  // Matematika: konsep pada opsi tidak dianggap bocor; yang dicek adalah kalimat dan angka.
+  if (!math) istilahSoal_(soal).forEach(function (k) { if (isi.indexOf(' ' + k + ' ') >= 0) out.push('"' + k + '" (dipakai dalam soal ujian)'); });
+  var potongan = function (sumber, n, label) {
+    var w = rataKata_(sumber).trim().split(' ');
+    for (var i = 0; i + n <= w.length; i++) { var p = w.slice(i, i + n).join(' '); if (isi.indexOf(' ' + p + ' ') >= 0) { out.push(label + ': "' + p + ' ..."'); return; } }
+  };
+  (stimuli || []).forEach(function (s) { potongan(s.teks, 8, 'Kalimat bacaan ujian disalin'); });
+  var angka = function (t) { return (String(t || '').replace(/<[^>]*>/g, ' ').replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1').match(/\d+(?:,\d+)?/g) || []); };
+  var blok = String(teks).split(/\n\s*\n|\n(?=\s*(?:#|\d+\.\s))/).map(function (b) { var s = {}; angka(b).forEach(function (a) { s[a] = 1; }); return s; });
+  (soal || []).forEach(function (q) {
+    potongan(q.pertanyaan, 9, 'Soal no. ' + q.no + ' disalin');
+    var st = (stimuli || []).filter(function (x) { return x.id === q.stimulusId; })[0] || {};
+    if (!math) return;
+    var a = angka(String(st.teks || '') + ' ' + String(q.pertanyaan || '')).filter(function (x, i, l) { return l.indexOf(x) === i && x !== '0' && x !== '1'; });
+    if (a.length < 2 || (a.length < 3 && !a.some(function (x) { return parseFloat(x) >= 10; }))) return;
+    if (blok.some(function (b) { return a.every(function (x) { return b[x]; }); })) out.push('Angka soal no. ' + q.no + ' dipakai lagi (' + a.slice(0, 5).join(', ') + ')');
+  });
+  return out.filter(function (x, i) { return out.indexOf(x) === i; }).slice(0, 12);
+}
 function namaRangkuman_(d) { return 'Rangkuman ' + mapelNama(d.mapel) + (d.kisiId ? ' ' + kodeKisi_(d.kisiId) : ' ' + d.nama); }
 function soalRangkuman_(d) { return d.soal.map(function (q) { return { no: q.no, stimulusId: q.stimulusId, tipe: q.tipe, pertanyaan: q.pertanyaan, opsi: (q.opsi || []).map(function (o) { return { teks: o.teks }; }), pernyataan: q.pernyataan, kunci: q.kunci, pembahasan: q.pembahasan, kisi: q.kisi || {} }; }); }
 function unitsOf(d) {
@@ -1858,7 +1902,7 @@ function editorSoalInti_() {
     '<div class="xs mut mt" style="margin-top:8px">Draft bersama dapat ditinjau dan disalin guru. Paket terbit V8 harus lulus semua tahap dan disetujui guru. ' + (d.status === 'Siap' ? '<span class="chip g">Terbit</span>' : '<span class="chip y">Draft</span>') + ' <span class="chip b" id="v8cnt"></span></div><label class="f mt">Akses draft<select id="v8akses"><option value="Bersama"'+(d.akses!=='Pribadi'?' selected':'')+'>Bersama (bank soal)</option><option value="Pribadi"'+(d.akses==='Pribadi'?' selected':'')+'>Pribadi (hanya pemilik)</option></select></label>' +
     '<div class="card mt" id="psebar" style="margin-top:12px">' + sebaranHtml_(sebaranSoal_(d.soal)) + '</div>' +
     '<div class="card mt" id="pind" style="margin-top:12px"></div>' +
-    '<details class="card top y" style="margin-top:12px"><summary style="font-weight:900;cursor:pointer">📚 Rangkuman materi belajar mandiri</summary><p class="sm mut">Buat rangkuman dengan AI di aplikasi atau AI luar. Hasil akan tampil di bawah, dapat diperiksa dan diedit manual sebelum disimpan ke paket. Rangkuman berisi materi, rumus, latihan baru, pembahasan, dan kunci jawaban latihan. Latihan tidak menyalin soal paket.</p><div class="row"><button class="btn g sm" id="ra">✨ Generate dengan AI aplikasi</button><button class="btn o sm" id="rp">🌐 Salin prompt AI luar</button><button class="btn b sm" id="rs">💾 Simpan rangkuman</button><button class="btn b sm" id="rdl">⬇️ Unduh PDF</button><button class="btn ghost sm" id="rpdf">📄 Cetak</button></div><label class="f" style="margin-top:9px">Editor rangkuman (guru dapat mengubah hasil AI)<textarea id="rt" rows="12" placeholder="Generate melalui AI atau tempel rangkuman AI luar di sini...">' + esc(d.rangkuman || '') + '</textarea></label><div class="study-summary" id="rprev" style="margin-top:10px"><div class="b">Pratinjau rangkuman untuk murid</div><div class="rangkuman" id="rprevBody"></div></div></details></div>' +
+    '<details class="card top y" style="margin-top:12px"><summary style="font-weight:900;cursor:pointer">📚 Rangkuman materi belajar mandiri</summary><p class="sm mut">Buat rangkuman dengan AI di aplikasi atau AI luar. Hasil akan tampil di bawah, dapat diperiksa dan diedit manual sebelum disimpan ke paket. Rangkuman berisi materi, rumus, latihan baru, pembahasan, dan kunci jawaban latihan. Latihan tidak menyalin soal paket.</p><div class="row"><button class="btn g sm" id="ra">✨ Generate dengan AI aplikasi</button><button class="btn o sm" id="rp">🌐 Salin prompt AI luar</button><button class="btn b sm" id="rs">💾 Simpan rangkuman</button><button class="btn b sm" id="rdl">⬇️ Unduh PDF</button><button class="btn ghost sm" id="rpdf">📄 Cetak</button></div><div id="rbocor" style="margin-top:9px"></div><label class="f" style="margin-top:9px">Editor rangkuman (guru dapat mengubah hasil AI)<textarea id="rt" rows="12" placeholder="Generate melalui AI atau tempel rangkuman AI luar di sini...">' + esc(d.rangkuman || '') + '</textarea></label><div class="study-summary" id="rprev" style="margin-top:10px"><div class="b">Pratinjau rangkuman untuk murid</div><div class="rangkuman" id="rprevBody"></div></div></details></div>' +
     '<div class="v8-editor"><div class="card" style="padding:12px"><div class="b sm mb">Navigasi unit soal</div><div class="unitnav v8-unitnav" id="un"></div></div><div id="ue"></div></div>');
   $('#v8preview').onclick=function(){var u=us.find(function(x){return x.id===d.u;});v8Preview_(d,u&&u.qs[0].no);};
   $('#v8all').onclick=function(){v8All_(d);};
@@ -1868,7 +1912,15 @@ function editorSoalInti_() {
   v8UpdateCount_(d);
   pasangSelaras_();
   var rangkumanRows = function () { return d.soal.map(function (q) { var r = JSON.parse(JSON.stringify(q.kisi || {})); r['Nomor Soal'] = q.no; r['Bentuk Soal'] = r['Bentuk Soal'] || (q.tipe === 'MCMA' ? 'PGK MCMA' : (q.tipe === 'KATEGORI' ? 'PGK Kategori' : 'Pilihan Ganda')); return r; }); };
-  var previewRangkuman = function () { var tx = $('#rt').value; $('#rprevBody').innerHTML = tx.trim() ? rangkumanHtml(tx) : '<span class="mut">Belum ada rangkuman. Hasil generate akan muncul di sini.</span>'; renderMath($('#rprevBody')); };
+  var cekBocor = function () {
+    var el = $('#rbocor'); if (!el) return;
+    var tx = $('#rt').value.trim(), l = tx ? bocorRangkuman_(tx, d.stimuli, d.soal) : [];
+    el.innerHTML = !tx ? '' : (l.length ? '<div class="card y"><b>⚠️ Rangkuman masih memuat isi soal ujian (berisiko bocor):</b><br><span class="sm">' + l.map(esc).join('<br>') + '</span><br><button class="btn o sm" id="rganti">🔁 Ganti yang bocor dengan AI</button></div>' : '<p class="sm">✅ Tidak ditemukan kata sasaran, kalimat, atau angka soal ujian pada rangkuman. Tetap baca sekali sebelum dibagikan.</p>');
+    if ($('#rganti')) $('#rganti').onclick = function () {
+      call('rangkumanGenerate', { mapel: d.mapel, rows: rangkumanRows(), stimuli: d.stimuli, soal: soalRangkuman_(d), perbaiki: $('#rt').value }, 'AI mengganti contoh yang bocor...').then(function (r) { $('#rt').value = r.rangkuman; d.rangkuman = r.rangkuman; previewRangkuman(); toast('Sudah diganti. Periksa lalu klik Simpan draft atau Terbitkan.'); }).catch(function () {});
+    };
+  };
+  var previewRangkuman = function () { cekBocor(); var tx = $('#rt').value; $('#rprevBody').innerHTML = tx.trim() ? rangkumanHtml(tx) : '<span class="mut">Belum ada rangkuman. Hasil generate akan muncul di sini.</span>'; renderMath($('#rprevBody')); };
   $('#ra').onclick = function () {
     call('rangkumanGenerate', { mapel: d.mapel, rows: rangkumanRows(), stimuli: d.stimuli, soal: soalRangkuman_(d) }, 'AI aplikasi menyusun bahan belajar...').then(function (r) { $('#rt').value = r.rangkuman; d.rangkuman = r.rangkuman; previewRangkuman(); toast('Rangkuman berhasil dibuat. Periksa dan edit sebelum disimpan.'); }).catch(function () {});
   };
@@ -1899,6 +1951,8 @@ function editorSoalInti_() {
     if (d.nama.length < 3) { toast('Isi nama paket terlebih dahulu.', 'er'); return Promise.resolve(false); }
     if (status === 'Siap' && isu.length) {toast('Soal masih kosong: '+isu.join(', '),'er');return Promise.resolve(false);}
     if(status==='Siap'&&us.some(function(u){var t=v8Ticket_(d,u.id);return !t||!t.data.approved;})){toast('Semua unit harus lulus telaah V8 dan disetujui guru. Simpan draft terlebih dahulu.','er');return Promise.resolve(false);}
+    var bocor = status === 'Siap' && d.rangkuman ? bocorRangkuman_(d.rangkuman, d.stimuli, d.soal) : [];
+    if (bocor.length) return confirmBox('Rangkuman masih memuat isi soal ujian:<br>' + bocor.map(esc).join('<br>') + '<br>Tetap terbitkan?', 'Tetap terbitkan', true);
     return Promise.resolve(true);
   };
   var save = function (status) {
