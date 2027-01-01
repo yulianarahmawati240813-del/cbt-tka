@@ -559,6 +559,21 @@ table.t tr:nth-child(even) td{background:#f8fbff}
 .v8-pvbody.v8-mobile{display:flex;flex-direction:column;width:min(390px,100%);margin:14px auto}
 .v8-pvbody.v8-mobile .pane{width:100%;flex:1 1 auto;padding:10px!important}.v8-pvbody.v8-mobile .pane.qs{border-left:0;border-top:2px dashed #b8d4ff}
 @media(max-width:850px){.v8-pair{grid-template-columns:1fr}.v8-kisi{position:static;max-height:44vh}.v8-pvbody{flex-direction:column}.v8-pvbody .pane{width:100%;flex:1 1 auto}.v8-unitnav .unitbtn{min-width:110px}}
+
+/* Pembahasan Soal di kelas */
+.bhs-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.bhs-grid.satu{grid-template-columns:1fr}
+.bhs-grid .card{margin:0;min-width:0}
+.bhs-grid .stim h4{text-align:center;margin-top:0}
+.bhs-grid img{max-width:100%;height:auto}
+.bhs.besar .bhs-grid{font-size:1.3rem}
+.bhs-nav{display:flex;flex-wrap:wrap;gap:6px}
+.bhs-no{min-width:42px;padding:6px 8px;border-radius:10px;border:3px solid #cfe0ff;background:#fff;color:#1b3a8a;font-weight:900;font-family:inherit;cursor:pointer}
+.bhs-no.cur{background:#2f8dff;color:#fff}
+.bhs-hasil{margin:12px 0;padding:10px 14px;border-radius:12px;font-weight:900}
+.bhs-hasil.ya{background:#e9fff7;color:#0b7a55;border:2px solid #0f9d6e}
+.bhs-hasil.tidak{background:#fff0f0;color:#a82a26;border:2px solid #d9443f}
+@media (max-width:900px){.bhs-grid{grid-template-columns:1fr}}
 </style>
 
 </head>
@@ -585,7 +600,7 @@ window.google = { script: { get run() {
       if (!/^https?:\/\//.test(window.CBT_FUNCTION_URL || '')) { gagal(new Error('Alamat server belum diisi di berkas config.js.')); return; }
       var batal = window.AbortController ? new AbortController() : null, jam = batal ? setTimeout(function () { batal.abort(); }, 180000) : null;
       fetch(CBT_FUNCTION_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: action, token: token, payload: payload }), signal: batal ? batal.signal : undefined })
-        .then(function (res) { if (!res.ok) throw new Error(res.status === 546 || res.status === 504 ? 'Server menunggu AI terlalu lama lalu dihentikan (kode ' + res.status + '). Coba lagi.' : 'Server menjawab kode ' + res.status + '.'); return res.text(); })
+        .then(function (res) { if (!res.ok) throw new Error(res.status === 546 || res.status === 504 ? 'Server kehabisan waktu atau jatah prosesor lalu menghentikan proses (kode ' + res.status + '). Coba lagi.' : 'Server menjawab kode ' + res.status + '.'); return res.text(); })
         .then(function (t) { clearTimeout(jam); ok(t); })
         .catch(function (e) { clearTimeout(jam); gagal(new Error('Koneksi ke server bermasalah. ' + (e && e.message || ''))); });
     }
@@ -1184,7 +1199,7 @@ function renderGuru(view, arg) {
     { g: 'UTAMA' }, { id: 'beranda', t: '🏠 Beranda' },
     { g: 'BANK SOAL' }, { id: 'kisi', t: '🧩 Kisi-kisi dengan AI' }, { id: 'soal', t: '✍️ Penyusun Soal' }, { id: 'bank', t: '🗂️ Koleksi Soal' },
     { g: 'PERSIAPAN TRYOUT' }, { id: 'sekolah', t: '🏫 Identitas Sekolah' }, { id: 'siswa', t: '🧒 Data Siswa' }, { id: 'sesi', t: '🚀 Sesi Tryout' },
-    { g: 'HASIL' }, { id: 'hasil', t: '📊 Hasil dan Analisis' },
+    { g: 'HASIL' }, { id: 'hasil', t: '📊 Hasil dan Analisis' }, { id: 'bahas', t: '🧑‍🏫 Pembahasan Soal' },
     { g: 'LAINNYA' }, { id: 'panduan', t: '📖 Panduan dan Saran' }
   ];
   if (guruAdmin()) items.push({ id: 'pengaturan', t: '⚙️ Pengaturan Admin' });
@@ -3612,6 +3627,120 @@ function cadanganCard() {
     if ($('#cd3')) $('#cd3').onclick = aksi('matikan', 'Mematikan jadwal...');
   };
   api('cadanganStatus').then(draw).catch(function () { c.innerHTML = '<h3>💾 Cadangan otomatis</h3><div class="mut sm">Tidak dapat memuat status.</div>'; });
+}
+
+/* ---------------- PEMBAHASAN SOAL DI KELAS ---------------- */
+var BH = null;
+var BH_TK = {
+  semua: { t: 'Semua siswa bisa', i: '✅', w: '#0f9d6e' },
+  banyak: { t: 'Sebagian besar bisa (70% ke atas)', i: '🟢', w: '#5aa832' },
+  sebagian: { t: 'Perlu diperkuat (30-69%)', i: '🟡', w: '#d99a00' },
+  belum: { t: 'Belum bisa (di bawah 30%)', i: '🔴', w: '#d9443f' }
+};
+VIEWS.bahas = function () {
+  V(pageHead('🧑‍🏫', 'Pembahasan Soal', 'Bahas di kelas soal yang sudah dikerjakan siswa, satu per satu.') + '<div id="bhBox" class="card">Memuat daftar sesi...</div>');
+  api('bahasDaftar').then(function (list) {
+    var box = $('#bhBox'); if (!box) return;
+    var ada = list.filter(function (s) { return s.selesai; });
+    if (!ada.length) { box.innerHTML = '<p>Belum ada sesi yang dikerjakan sampai selesai.</p>'; return; }
+    box.innerHTML = '<b>Pilih sesi tryout</b><div class="tw"><table class="t"><thead><tr><th>Sesi</th><th>Mapel</th><th>Selesai</th><th></th></tr></thead><tbody>' + ada.map(function (s) {
+      return '<tr><td>' + esc(s.judul) + (s.serentak ? ' <span class="chip">Serentak</span>' : '') + '<div class="xs mut">' + esc(fmtTgl(s.dibuat)) + '</div></td><td>' + esc(mapelNama(s.mapel)) + '</td><td>' + s.selesai + ' / ' + s.peserta + '</td><td>' +
+        (s.terkunci ? '<span class="sm mut">🔒 ' + esc(s.terkunci) + '</span>' : '<button class="btn sm g" data-bh="' + esc(s.id) + '">Buka</button>') + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+    $$('[data-bh]', box).forEach(function (b) {
+      b.onclick = function () {
+        call('bahasSesi', { id: b.getAttribute('data-bh') }, 'Menganalisis jawaban siswa...').then(function (d) { BH = { d: d, jw: {}, buka: {}, urut: [], i: 0, besar: false }; bahasRingkas_(); }).catch(function () {});
+      };
+    });
+  }).catch(function (e) { var box = $('#bhBox'); if (box) box.innerHTML = '<p>' + esc(e.message || 'Daftar sesi belum dapat dimuat.') + '</p>'; });
+};
+function bahasRingkas_() {
+  var d = BH.d, grup = function (k) { return d.soal.filter(function (q) { return q.stat.tingkat === k; }); };
+  var h = pageHead('🧑‍🏫', 'Analisis untuk Pembahasan', esc(d.judul) + ' · ' + esc(mapelNama(d.mapel)) + ' · ' + d.selesai + ' dari ' + d.peserta + ' siswa selesai');
+  h += '<div class="row mb"><button class="btn ghost" id="bhK">← Daftar sesi</button><button class="btn g" id="bhA">▶ Bahas semua soal (urut nomor)</button><button class="btn o" id="bhS">▶ Bahas dari yang paling belum dikuasai</button></div>';
+  h += '<div class="grid2 mb">' + Object.keys(BH_TK).map(function (k) {
+    var t = BH_TK[k], a = grup(k);
+    return '<div class="card" style="border-left:8px solid ' + t.w + '"><div class="b">' + t.i + ' ' + t.t + ': ' + a.length + ' soal</div><div class="sm">' + (a.length ? 'No. ' + a.map(function (q) { return q.no; }).join(', ') : '-') + '</div>' +
+      (a.length ? '<button class="btn sm ghost mt" data-bg="' + k + '">▶ Bahas kelompok ini</button>' : '') + '</div>';
+  }).join('') + '</div>';
+  h += '<div class="card"><b>Rincian tiap soal</b><div class="tw"><table class="t"><thead><tr><th>No</th><th>Materi / indikator</th><th>Benar</th><th>Sebagian</th><th>Salah</th><th>Kosong</th><th>Dikuasai</th><th></th></tr></thead><tbody>' + d.soal.map(function (q, i) {
+    var s = q.stat, t = BH_TK[s.tingkat];
+    return '<tr><td><b>' + q.no + '</b></td><td class="sm">' + esc(q.materi) + (q.indikator ? '<div class="xs mut">' + esc(q.indikator) + '</div>' : '') + '</td><td>' + s.benar + '</td><td>' + s.sebagian + '</td><td>' + s.salah + '</td><td>' + s.kosong + '</td><td style="white-space:nowrap">' + t.i + ' <b>' + s.persen + '%</b></td><td><button class="btn sm" data-bq="' + i + '">Bahas</button></td></tr>';
+  }).join('') + '</tbody></table></div></div>';
+  V(h);
+  var semua = d.soal.map(function (_, i) { return i; });
+  $('#bhK').onclick = function () { BH = null; VIEWS.bahas(); };
+  $('#bhA').onclick = function () { bahasMulai_(semua, 0); };
+  $('#bhS').onclick = function () { bahasMulai_(semua.slice().sort(function (a, b) { return d.soal[a].stat.persen - d.soal[b].stat.persen || a - b; }), 0); };
+  $$('[data-bg]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-bg'); bahasMulai_(semua.filter(function (i) { return d.soal[i].stat.tingkat === k; }), 0); }; });
+  $$('[data-bq]').forEach(function (b) { b.onclick = function () { bahasMulai_(semua, Number(b.getAttribute('data-bq'))); }; });
+}
+function bahasMulai_(urut, i) { BH.urut = urut; BH.i = i; bahasSoal_(); }
+function bahasSoal_() {
+  var d = BH.d, q = d.soal[BH.urut[BH.i]], st = d.stimuli[q.stimulusId], ada = st && (st.teks || st.gambar), t = BH_TK[q.stat.tingkat], n = BH.urut.length;
+  var h = '<div class="bhs' + (BH.besar ? ' besar' : '') + '"><div class="row mb"><button class="btn ghost sm" id="bhR">← Ringkasan</button><b style="font-size:1.15rem">Soal nomor ' + q.no + '</b><span class="chip" style="background:' + t.w + ';color:#fff">' + t.i + ' ' + q.stat.benar + ' dari ' + q.stat.n + ' siswa benar (' + q.stat.persen + '%)</span><button class="btn ghost sm" id="bhZ">' + (BH.besar ? 'A- Huruf biasa' : 'A+ Huruf besar') + '</button><button class="btn ghost sm" id="bhF">⛶ Layar penuh</button></div>';
+  h += '<div class="bhs-nav mb">' + BH.urut.map(function (ix, j) { var x = d.soal[ix]; return '<button class="bhs-no' + (j === BH.i ? ' cur' : '') + '" data-bn="' + j + '" style="border-color:' + BH_TK[x.stat.tingkat].w + '" title="' + x.stat.persen + '% benar">' + x.no + (BH.buka[x.qid] ? ' ✓' : '') + '</button>'; }).join('') + '</div>';
+  h += '<div class="bhs-grid' + (ada ? '' : ' satu') + '">' + (ada ? '<div class="card pane stim"><h4>' + esc(st.judul || 'Bacaan') + '</h4>' + figure(st) + stimTeks(st.teks) + '</div>' : '') +
+    '<div class="card pane qs" id="bhQ"><div class="rich" style="margin-bottom:10px">' + rich(q.pertanyaan) + '</div>' + figure(q) + inputHtml(q, BH.jw) +
+    '<div class="row mt"><button class="btn g" id="bhJ">✔ Jawab</button><button class="btn ghost" id="bhL">👁 Tampilkan kunci</button><button class="btn ghost" id="bhU">↺ Ulangi</button></div><div id="bhH"></div></div></div>';
+  h += '<div class="row mt" style="justify-content:space-between"><button class="btn b" id="bhP"' + (BH.i ? '' : ' disabled style="opacity:.4"') + '>← Sebelumnya</button><span class="sm mut">' + (BH.i + 1) + ' dari ' + n + '</span><button class="btn b" id="bhN"' + (BH.i < n - 1 ? '' : ' disabled style="opacity:.4"') + '>Berikutnya →</button></div></div>';
+  V(h);
+  var box = $('#bhQ');
+  var pindah = function (j) { if (j < 0 || j >= n) return; BH.i = j; bahasSoal_(); window.scrollTo(0, 0); };
+  $('#bhR').onclick = bahasRingkas_;
+  $('#bhZ').onclick = function () { BH.besar = !BH.besar; bahasSoal_(); };
+  $('#bhF').onclick = function () { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) {} };
+  $('#bhP').onclick = function () { pindah(BH.i - 1); };
+  $('#bhN').onclick = function () { pindah(BH.i + 1); };
+  $$('[data-bn]').forEach(function (b) { b.onclick = function () { pindah(Number(b.getAttribute('data-bn'))); }; });
+  $$('input', box).forEach(function (el) {
+    el.onchange = function () {
+      if (q.tipe === 'KATEGORI') { var a = (BH.jw[q.qid] || []).slice(); while (a.length < q.pernyataan.length) a.push(null); a[Number(el.getAttribute('data-i'))] = el.getAttribute('data-v'); BH.jw[q.qid] = a; return; }
+      var pilih = $$('.student-opt input', box).filter(function (x) { return x.checked; }).map(function (x) { return x.getAttribute('data-k'); });
+      BH.jw[q.qid] = q.tipe === 'PG' ? pilih[0] : pilih;
+      $$('.student-opt', box).forEach(function (row) { row.classList.toggle('on', row.querySelector('input').checked); });
+    };
+  });
+  $('#bhJ').onclick = function () {
+    var a = BH.jw[q.qid], lengkap = q.tipe === 'KATEGORI' ? Array.isArray(a) && q.pernyataan.every(function (p) { return a[p.i]; }) : !!(a && a.length);
+    if (!lengkap) { toast(q.tipe === 'KATEGORI' ? 'Tentukan semua pernyataan dulu.' : 'Pilih jawaban dulu.', 'er'); return; }
+    BH.buka[q.qid] = 'jawab'; bahasBuka_(q);
+  };
+  $('#bhL').onclick = function () { BH.buka[q.qid] = 'lihat'; bahasBuka_(q); };
+  $('#bhU').onclick = function () { delete BH.jw[q.qid]; delete BH.buka[q.qid]; bahasSoal_(); };
+  if (BH.buka[q.qid]) bahasBuka_(q);
+  R($('#view'));
+}
+// Setelah dijawab: tandai pilihan, tampilkan kunci, sebaran jawaban siswa, dan pembahasan soal ini.
+function bahasBuka_(q) {
+  var box = $('#bhQ'), s = q.stat, jawab = BH.buka[q.qid] === 'jawab', a = BH.jw[q.qid], benar = true;
+  var persen = function (x) { return (x || 0) + ' siswa (' + Math.round((x || 0) / s.n * 100) + '%)'; };
+  $$('.bhs-ket', box).forEach(function (x) { x.remove(); });
+  if (q.tipe === 'KATEGORI') {
+    var kt = q.kategori || ['Benar', 'Salah'], baris = $$('.kt tr', box).slice(1);
+    q.pernyataan.forEach(function (p, j) {
+      var tr = baris[j], kunci = (q.kunci || [])[p.i], isi = Array.isArray(a) ? a[p.i] : null, c = s.pilih[p.i] || { B: 0, S: 0 };
+      if (isi !== kunci) benar = false;
+      tr.className = jawab && isi !== kunci ? 'rb' : 'rg';
+      tr.cells[0].insertAdjacentHTML('beforeend', '<div class="bhs-ket xs"><b>Kunci: ' + esc(kunci === 'B' ? kt[0] : kt[1]) + '</b> · siswa memilih ' + esc(kt[0]) + ': ' + persen(c.B) + ', ' + esc(kt[1]) + ': ' + persen(c.S) + '</div>');
+    });
+  } else {
+    var kunciK = [].concat(q.kunci), pilih = a == null ? [] : [].concat(a);
+    benar = pilih.length === kunciK.length && kunciK.every(function (k) { return pilih.indexOf(k) >= 0; });
+    $$('.student-opt', box).forEach(function (row) {
+      var k = row.querySelector('input').getAttribute('data-k'), isK = kunciK.indexOf(k) >= 0, isJ = jawab && pilih.indexOf(k) >= 0;
+      row.classList.remove('ok', 'bad', 'on'); if (isK) row.classList.add('ok'); else if (isJ) row.classList.add('bad');
+      row.querySelector('.grow').insertAdjacentHTML('beforeend', '<div class="bhs-ket xs">' + (isK ? '<b>✓ Jawaban benar</b> · ' : (isJ ? '<b>× Pilihan ini keliru</b> · ' : '')) + 'dipilih ' + persen(s.pilih[k]) + '</div>');
+    });
+  }
+  $$('input', box).forEach(function (el) { el.disabled = true; });
+  $('#bhJ').disabled = true; $('#bhL').disabled = true;
+  var belum = s.belum.map(function (x) { return '<li>' + esc(x.nama) + ' <span class="mut">(' + esc(x.kelas || '-') + ', ' + (x.status === 'kosong' ? 'tidak dijawab' : (x.status === 'sebagian' ? 'benar sebagian' : 'salah')) + ')</span></li>'; }).join('');
+  $('#bhH').innerHTML = (jawab ? '<div class="bhs-hasil ' + (benar ? 'ya' : 'tidak') + '">' + (benar ? '🎉 Jawaban benar!' : '🤔 Belum tepat. Perhatikan kuncinya.') + '</div>' : '') +
+    '<div class="pbk"><h3>💡 Pembahasan</h3>' + reviewRefLama_(q) + (q.pembahasan ? pembahasanHtml(q.pembahasan) : '<p>Pembahasan belum diisi pada paket soal ini.</p>') + '</div>' +
+    (belum ? '<details class="mt"><summary class="b sm">Siswa yang belum benar (' + s.belum.length + '). Buka hanya saat layar tidak diproyeksikan.</summary><ul class="sm">' + belum + '</ul></details>' : '');
+  var tombol = $('[data-bn="' + BH.i + '"]'); if (tombol) tombol.textContent = q.no + ' ✓';
+  R(box);
 }
 </script>
 
