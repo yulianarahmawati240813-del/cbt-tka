@@ -1634,7 +1634,30 @@ function panelKumpul_(kisi, kisiId) {
   };
 }
 // Cocokkan hasil AI dengan kisi-kisi; yang belum sesuai diperbaiki satu kali lalu diperiksa lagi.
+// Bacaan Bahasa Indonesia yang kurang atau lebih dari 150-200 kata dibetulkan setelah soalnya cocok.
+async function pasBacaan_(mapel, stimuli, soal, kabar) {
+  var n = 0;
+  if (mapel !== 'bindo') return n;
+  for (var i = 0; i < stimuli.length; i++) {
+    var st = stimuli[i], qs = soal.filter(function (q) { return q.stimulusId === st.id; });
+    if (!qs.length || st.terkunci) continue;
+    kabar('memeriksa panjang bacaan ' + (i + 1) + ' dari ' + stimuli.length + '...');
+    var h = await api('soalStimulusPas', { mapel: mapel, stimulus: st, soal: qs }, { retry: 0 });
+    if (h.teks) { st.teks = h.teks; n++; }
+    qs.forEach(function (q) {
+      if (!q.catatan) return;
+      var l = q.catatan.filter(function (m) { return !/^Stimulus prosa/.test(m); });
+      if (h.kata >= 150 && h.kata <= 200 && l.length !== q.catatan.length) { q.catatan = l; q.cek = l.length > 0; }
+    });
+  }
+  return n;
+}
 async function selaraskanKisi_(mapel, r, kabar) {
+  r = await selaraskanIsi_(mapel, r, kabar);
+  try { await pasBacaan_(mapel, r.stimuli, r.soal, kabar); } catch (e) {}
+  return r;
+}
+async function selaraskanIsi_(mapel, r, kabar) {
   var tandai = function (q, teks) { q.cek = true; q.catatan = (q.catatan || []).concat([teks]); };
   var cek = function (daftar) { return api('soalSelaras', { mapel: mapel, stimuli: r.stimuli, soal: daftar }, { retry: 0 }); };
   var beda;
@@ -1643,7 +1666,7 @@ async function selaraskanKisi_(mapel, r, kabar) {
     beda = (await cek(r.soal)).rows.filter(function (x) { return x.sesuai === false; });
     // Temuan pemeriksa otomatis (EYD, KBBI, panjang opsi, dan lain-lain) ikut diperbaiki.
     r.soal.forEach(function (q) {
-      var l = (q.catatan || []).filter(function (m) { return !/^Gambar perlu/.test(m); });
+      var l = (q.catatan || []).filter(function (m) { return !/^(Gambar perlu|Stimulus prosa)/.test(m); });
       if (!l.length) return;
       var x = beda.filter(function (y) { return y.no === q.no; })[0];
       if (x) x.temuan += ' ' + l.join(' '); else beda.push({ no: q.no, komponen: 'kaidah penulisan', temuan: l.join(' '), saran: '' });
@@ -1937,7 +1960,7 @@ function editorSoalInti_() {
   var us = unitsOf(d);
   V(pageHead('✍️', 'Editor Soal', mapelIkon(d.mapel) + ' ' + mapelNama(d.mapel) + ' · ' + d.soal.length + ' butir. Periksa setiap bagian, perbaiki, lalu simpan. (Versi ' + VERSI_LAYAR + ')') +
     '<div class="card top mb"><div class="row"><label class="f grow" style="min-width:240px">Nama paket soal<input id="pn" value="' + esc(d.nama) + '" placeholder="Nama paket soal"' + (d.kisiJudul ? ' readonly' : '') + '>' + (d.kisiJudul ? '<span class="xs mut">Nama otomatis, kodenya sama dengan kisi-kisi: ' + esc(kodeKisi_(d.kisiId)) + '</span>' : '') + '</label>' +
-    '<button class="btn" id="sd">💾 Simpan draft</button><button class="btn g" id="st">✅ Simpan dan terbitkan</button> <button class="btn o" id="sk">🔍 Periksa kendala terbit</button><button class="btn b" id="v8preview">👁 Pratinjau siswa</button><button class="btn b" id="v8all">Validasi semua unit</button><button class="btn g" id="pbs">🔧 Perbaiki semua sesuai catatan</button><button class="btn o" id="ckb">🔑 Cek kunci</button><button class="btn b" id="pc">🖨️ Cetak/unduh</button><button class="btn ghost" id="rh">📚 Riwayat prompt</button><button class="btn ghost" id="tu">Tutup</button></div>' +
+    '<button class="btn" id="sd">💾 Simpan draft</button><button class="btn g" id="st">✅ Simpan dan terbitkan</button> <button class="btn b" id="skm">🔁 Cek soal kembar</button> ' + (d.mapel === 'bindo' ? '<button class="btn b" id="spj">📏 Lengkapi bacaan pendek</button> ' : '') + '<button class="btn b" id="spl">🧠 Pelajaran AI</button><button class="btn o" id="sk">🔍 Periksa kendala terbit</button><button class="btn b" id="v8preview">👁 Pratinjau siswa</button><button class="btn b" id="v8all">Validasi semua unit</button><button class="btn g" id="pbs">🔧 Perbaiki semua sesuai catatan</button><button class="btn o" id="ckb">🔑 Cek kunci</button><button class="btn b" id="pc">🖨️ Cetak/unduh</button><button class="btn ghost" id="rh">📚 Riwayat prompt</button><button class="btn ghost" id="tu">Tutup</button></div>' +
     '<div class="xs mut mt" style="margin-top:8px">Draft bersama dapat ditinjau dan disalin guru. Paket terbit V8 harus lulus semua tahap dan disetujui guru. ' + (d.status === 'Siap' ? '<span class="chip g">Terbit</span>' : '<span class="chip y">Draft</span>') + ' <span class="chip b" id="v8cnt"></span></div><label class="f mt">Akses draft<select id="v8akses"><option value="Bersama"'+(d.akses!=='Pribadi'?' selected':'')+'>Bersama (bank soal)</option><option value="Pribadi"'+(d.akses==='Pribadi'?' selected':'')+'>Pribadi (hanya pemilik)</option></select></label>' +
     '<div class="card mt" id="psebar" style="margin-top:12px">' + sebaranHtml_(sebaranSoal_(d.soal)) + '</div>' +
     '<div class="card mt" id="pind" style="margin-top:12px"></div>' +
@@ -2011,6 +2034,15 @@ function editorSoalInti_() {
     d.nama = $('#pn').value.trim(); loading(true, 'Memeriksa kesiapan terbit...');
     api('paketPeriksa', muatanPeriksa_(d), { retry: 1 }).then(function (r) { loading(false); if (r.masalah.length) tampilKendala_(d, r.masalah, {}); else lanjut(); }, function () { loading(false); lanjut(); });
   };
+  $('#skm').onclick = function () { cekKembarUi_(d); };
+  if ($('#spj')) $('#spj').onclick = function () {
+    loading(true, 'Memeriksa panjang bacaan...');
+    pasBacaan_(d.mapel, d.stimuli, d.soal, function (t) { loading(true, t); }).then(function (n) {
+      loading(false); editorSoal();
+      toast(n ? n + ' bacaan disesuaikan. Periksa isinya, lalu simpan.' : 'Tidak ada bacaan yang perlu atau berhasil diubah (bacaan terkunci dilewati).');
+    }, function (e) { loading(false); editorSoal(); toast(e.message, 'er'); });
+  };
+  $('#spl').onclick = function () { pelajaranUi_(d.mapel); };
   $('#sk').onclick = function () { d.nama = $('#pn').value.trim(); loading(true, 'Memeriksa kendala...'); periksaKendala_(d).catch(function (e) { loading(false); toast(e.message, 'er'); }); };
   $('#sd').onclick = function () { save('Draft'); };
   $('#st').onclick = function () { save('Siap'); };
@@ -2174,6 +2206,33 @@ VIEWS.bank = function () {
   function load() { var seq=++requestBank; api('paketList', { mapel: $('#bm').value }).then(function(l){if(S.view!=='bank'||seq!==requestBank)return;data=l;draw();}).catch(function(e){if($('#bl'))$('#bl').textContent=e.message;}); }
   $('#bm').onchange=load;$('#bs').oninput=draw;$('#br').onclick=load;load();
 };
+
+function cekKembarUi_(d) {
+  call('cekKembar', { mapel: d.mapel, paketId: d.paketId || '', stimuli: d.stimuli, soal: d.soal }, 'Membandingkan dengan paket lain...').then(function (r) {
+    var h = '<h3>🔁 Soal kembar dengan paket lain</h3>' + (r.kembar.length ? '<p class="sm">' + r.kembar.length + ' soal mirip. Buka soalnya, lalu pakai tombol buat ulang pada bagian itu atau ubah sendiri.</p><div class="tw" style="max-height:55vh"><table class="t"><thead><tr><th>No</th><th>Temuan</th><th></th></tr></thead><tbody>' + r.kembar.map(function (m) {
+      return '<tr><td><b>' + m.no + '</b></td><td>' + esc(m.jenis) + ' dengan no. ' + m.noLain + ' pada ' + esc(m.paket) + '</td><td><button class="btn sm" data-km="' + m.no + '">Buka soal ' + m.no + '</button></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p>✅ Tidak ditemukan soal atau bacaan yang kembar dengan paket lain.</p>') + '<div class="row mt" style="justify-content:flex-end"><button class="btn ghost" id="kmX">Tutup</button></div>';
+    var m = modal(h, { wide: true });
+    $('#kmX').onclick = m.close;
+    $$('[data-km]', m.el).forEach(function (b) { b.onclick = function () { m.close(); bukaNomor_(Number(b.getAttribute('data-km'))); }; });
+  }).catch(function () {});
+}
+function pelajaranUi_(mapel) {
+  var m = modal('<h3>🧠 Pelajaran AI</h3><p class="sm mut">Kesalahan yang pernah terjadi dicatat di sini dan diingatkan lagi ke AI setiap membuat atau memperbaiki. Catatan Anda yang berlaku umum aktif otomatis; yang lain dapat diaktifkan dengan centang.</p><div id="plj"></div><div class="row mt"><input id="plT" placeholder="Tambah aturan, mis. Selalu gunakan latar pedesaan" style="flex:1"><button class="btn" id="plA">Tambah</button><button class="btn ghost" id="plX">Tutup</button></div>', { wide: true });
+  var gambar = function (r) {
+    var l = r.items.filter(function (i) { return i.mapel === mapel || i.mapel === 'kisi-' + mapel; });
+    $('#plj').innerHTML = l.length ? '<div class="tw" style="max-height:50vh"><table class="t"><thead><tr><th>Pakai</th><th>Pelajaran</th><th>Terjadi</th><th></th></tr></thead><tbody>' + l.map(function (i) {
+      var kunci = !i.oleh && !r.admin ? ' disabled' : '';
+      return '<tr><td><input type="checkbox" data-pa="' + i.id + '"' + (i.aktif ? ' checked' : '') + kunci + '></td><td>' + (i.mapel === mapel ? '' : '<b>Kisi-kisi:</b> ') + esc(i.teks) + '<br><span class="sm mut">' + (i.sumber === 'guru' ? 'catatan guru' : 'temuan pemeriksa') + '</span></td><td>' + i.n + '×<br><span class="sm mut">' + new Date(i.terakhir).toLocaleDateString('id-ID') + '</span></td><td><button class="btn sm ghost" data-ph="' + i.id + '"' + kunci + '>Hapus</button></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p>Belum ada catatan. Terisi sendiri setelah AI membuat, menelaah, atau memperbaiki.</p>';
+    $$('[data-pa]', m.el).forEach(function (c) { c.onchange = function () { ubah({ id: c.getAttribute('data-pa'), aktif: c.checked }); }; });
+    $$('[data-ph]', m.el).forEach(function (b) { b.onclick = function () { ubah({ id: b.getAttribute('data-ph'), hapus: true }); }; });
+  };
+  var ubah = function (x) { call('pelajaranUbah', x, 'Menyimpan...').then(gambar).catch(function () {}); };
+  $('#plX').onclick = m.close;
+  $('#plA').onclick = function () { var t = $('#plT').value.trim(); if (t) { ubah({ tambah: t, mapel: mapel }); $('#plT').value = ''; } };
+  call('pelajaranDaftar', {}, 'Memuat pelajaran...').then(gambar).catch(function () {});
+}
 </script>
 <script>
 /* =====================================================
@@ -4512,7 +4571,7 @@ function v8Alasan_(judul,ket,daftar){
   $('#alx',m.el).onclick=m.close;
 }
 /* AI: tanpa ulang otomatis, ada batas waktu dan tombol Batalkan agar layar tidak berputar terus. */
-var AI_AKSI=/^(soalGenerate|soalAnalisis|soalPerbaiki|kisiGenerate|rangkumanGenerate|rangkumanAnalisis|promptGambarUnit|mutuTelaah|mutuTelaahStep|masterCheck)$/;
+var AI_AKSI=/^(soalStimulusPas|soalGenerate|soalAnalisis|soalPerbaiki|kisiGenerate|rangkumanGenerate|rangkumanAnalisis|promptGambarUnit|mutuTelaah|mutuTelaahStep|masterCheck)$/;
 var AI_BATAL=[], AI_BATAS_MS=150000;
 var apiAsli_=api;
 api=function(action,payload,opt){
