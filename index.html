@@ -1759,6 +1759,31 @@ function bocorRangkuman_(teks, stimuli, soal) {
   });
   return out.filter(function (x, i) { return out.indexOf(x) === i; }).slice(0, 12);
 }
+/* ---------- analisis isi rangkuman ---------- */
+function pasangAnalisisRangkuman_(d, rows, segarkan) {
+  var el = $('#ranalisis'); if (!el) return;
+  var teks = $('#rt').value.trim(), h = d.analisisRk, basi = h && h.teks !== teks;
+  var warna = function (s) { return s === 'cukup' ? '✅ cukup' : (s === 'belum diperiksa' ? '– belum diperiksa' : '❌ ' + esc(s)); };
+  var isi = '';
+  if (h) {
+    var kurang = h.cakupan.filter(function (x) { return x.status !== 'cukup'; });
+    isi = '<p class="sm">' + (basi ? '🔄 <b>Rangkuman sudah berubah, analisis ulang.</b> ' : '') + '<b>Materi cukup: ' + (h.cakupan.length - kurang.length) + ' dari ' + h.cakupan.length + ' soal · Temuan: ' + h.temuan.length + '</b><br>' + esc(h.ringkas) + '</p>' +
+      '<div class="tw" style="max-height:38vh"><table class="t selaras"><thead><tr><th>Soal</th><th>Materi yang dibutuhkan</th><th>Status</th><th>Saran</th></tr></thead><tbody>' + h.cakupan.map(function (x) { return '<tr><td>' + x.no + '</td><td class="xs">' + esc(x.materi) + '</td><td class="xs">' + warna(x.status) + '</td><td class="xs">' + esc(x.saran) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      (h.temuan.length ? '<div class="tw" style="max-height:38vh;margin-top:8px"><table class="t selaras"><thead><tr><th>Jenis</th><th>Bagian</th><th>Kutipan</th><th>Saran</th></tr></thead><tbody>' + h.temuan.map(function (x) { return '<tr><td class="xs">' + esc(x.jenis) + '</td><td class="xs">' + esc(x.bagian) + '</td><td class="xs">' + esc(x.kutipan) + '</td><td class="xs">' + esc(x.saran) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '') +
+      (!basi && (kurang.length || h.temuan.length) ? '<button class="btn g sm" id="rfix" style="margin-top:8px">🔧 Perbaiki rangkuman sesuai analisis</button>' : '');
+  }
+  el.innerHTML = '<div class="row"><button class="btn b sm" id="rcek">🔎 Analisis isi rangkuman</button></div>' + isi;
+  var data = function (tambah) { return Object.assign({ mapel: d.mapel, soal: soalRangkuman_(d), stimuli: d.stimuli, rujukan: d.rujukan || '' }, tambah); };
+  $('#rcek').onclick = function () {
+    var tx = $('#rt').value.trim();
+    call('rangkumanAnalisis', data({ rangkuman: tx }), 'AI menganalisis isi rangkuman...').then(function (r) { r.teks = tx; d.analisisRk = r; pasangAnalisisRangkuman_(d, rows, segarkan); }).catch(function () {});
+  };
+  if ($('#rfix')) $('#rfix').onclick = function () {
+    var daftar = h.cakupan.filter(function (x) { return x.status !== 'cukup' && x.status !== 'belum diperiksa'; }).map(function (x) { return 'Materi soal no. ' + x.no + ' ' + x.status + ': ' + x.materi + '. ' + x.saran; })
+      .concat(h.temuan.map(function (x) { return x.jenis + ' di ' + x.bagian + ': ' + x.kutipan + ' => ' + x.saran; }));
+    call('rangkumanGenerate', data({ rows: rows(), perbaiki: $('#rt').value, temuan: daftar }), 'AI memperbaiki rangkuman...').then(function (r) { $('#rt').value = r.rangkuman; d.rangkuman = r.rangkuman; d.analisisRk = null; segarkan(); toast('Sudah diperbaiki. Jalankan analisis sekali lagi, lalu simpan.'); }).catch(function () {});
+  };
+}
 function namaRangkuman_(d) { return 'Rangkuman ' + mapelNama(d.mapel) + (d.kisiId ? ' ' + kodeKisi_(d.kisiId) : ' ' + d.nama); }
 function soalRangkuman_(d) { return d.soal.map(function (q) { return { no: q.no, stimulusId: q.stimulusId, tipe: q.tipe, pertanyaan: q.pertanyaan, opsi: (q.opsi || []).map(function (o) { return { teks: o.teks }; }), pernyataan: q.pernyataan, kunci: q.kunci, pembahasan: q.pembahasan, kisi: q.kisi || {} }; }); }
 function unitsOf(d) {
@@ -1902,7 +1927,7 @@ function editorSoalInti_() {
     '<div class="xs mut mt" style="margin-top:8px">Draft bersama dapat ditinjau dan disalin guru. Paket terbit V8 harus lulus semua tahap dan disetujui guru. ' + (d.status === 'Siap' ? '<span class="chip g">Terbit</span>' : '<span class="chip y">Draft</span>') + ' <span class="chip b" id="v8cnt"></span></div><label class="f mt">Akses draft<select id="v8akses"><option value="Bersama"'+(d.akses!=='Pribadi'?' selected':'')+'>Bersama (bank soal)</option><option value="Pribadi"'+(d.akses==='Pribadi'?' selected':'')+'>Pribadi (hanya pemilik)</option></select></label>' +
     '<div class="card mt" id="psebar" style="margin-top:12px">' + sebaranHtml_(sebaranSoal_(d.soal)) + '</div>' +
     '<div class="card mt" id="pind" style="margin-top:12px"></div>' +
-    '<details class="card top y" style="margin-top:12px"><summary style="font-weight:900;cursor:pointer">📚 Rangkuman materi belajar mandiri</summary><p class="sm mut">Buat rangkuman dengan AI di aplikasi atau AI luar. Hasil akan tampil di bawah, dapat diperiksa dan diedit manual sebelum disimpan ke paket. Rangkuman berisi materi, rumus, latihan baru, pembahasan, dan kunci jawaban latihan. Latihan tidak menyalin soal paket.</p><div class="row"><button class="btn g sm" id="ra">✨ Generate dengan AI aplikasi</button><button class="btn o sm" id="rp">🌐 Salin prompt AI luar</button><button class="btn b sm" id="rs">💾 Simpan rangkuman</button><button class="btn b sm" id="rdl">⬇️ Unduh PDF</button><button class="btn ghost sm" id="rpdf">📄 Cetak</button></div><div id="rbocor" style="margin-top:9px"></div><label class="f" style="margin-top:9px">Editor rangkuman (guru dapat mengubah hasil AI)<textarea id="rt" rows="12" placeholder="Generate melalui AI atau tempel rangkuman AI luar di sini...">' + esc(d.rangkuman || '') + '</textarea></label><div class="study-summary" id="rprev" style="margin-top:10px"><div class="b">Pratinjau rangkuman untuk murid</div><div class="rangkuman" id="rprevBody"></div></div></details></div>' +
+    '<details class="card top y" style="margin-top:12px"><summary style="font-weight:900;cursor:pointer">📚 Rangkuman materi belajar mandiri</summary><p class="sm mut">Buat rangkuman dengan AI di aplikasi atau AI luar. Hasil akan tampil di bawah, dapat diperiksa dan diedit manual sebelum disimpan ke paket. Rangkuman berisi materi, rumus, latihan baru, pembahasan, dan kunci jawaban latihan. Latihan tidak menyalin soal paket.</p><div class="row"><button class="btn g sm" id="ra">✨ Generate dengan AI aplikasi</button><button class="btn o sm" id="rp">🌐 Salin prompt AI luar</button><button class="btn b sm" id="rs">💾 Simpan rangkuman</button><button class="btn b sm" id="rdl">⬇️ Unduh PDF</button><button class="btn ghost sm" id="rpdf">📄 Cetak</button></div><label class="f" style="margin-top:9px">Rujukan buku ajar (opsional): tempel judul buku, bab, dan ringkasan materi dari buku yang dipakai di kelas<textarea id="rbuku" rows="3">' + esc(d.rujukan || '') + '</textarea></label><div id="ranalisis" style="margin-top:9px"></div><div id="rbocor" style="margin-top:9px"></div><label class="f" style="margin-top:9px">Editor rangkuman (guru dapat mengubah hasil AI)<textarea id="rt" rows="12" placeholder="Generate melalui AI atau tempel rangkuman AI luar di sini...">' + esc(d.rangkuman || '') + '</textarea></label><div class="study-summary" id="rprev" style="margin-top:10px"><div class="b">Pratinjau rangkuman untuk murid</div><div class="rangkuman" id="rprevBody"></div></div></details></div>' +
     '<div class="v8-editor"><div class="card" style="padding:12px"><div class="b sm mb">Navigasi unit soal</div><div class="unitnav v8-unitnav" id="un"></div></div><div id="ue"></div></div>');
   $('#v8preview').onclick=function(){var u=us.find(function(x){return x.id===d.u;});v8Preview_(d,u&&u.qs[0].no);};
   $('#v8all').onclick=function(){v8All_(d);};
@@ -1917,15 +1942,16 @@ function editorSoalInti_() {
     var tx = $('#rt').value.trim(), l = tx ? bocorRangkuman_(tx, d.stimuli, d.soal) : [];
     el.innerHTML = !tx ? '' : (l.length ? '<div class="card y"><b>⚠️ Rangkuman masih memuat isi soal ujian (berisiko bocor):</b><br><span class="sm">' + l.map(esc).join('<br>') + '</span><br><button class="btn o sm" id="rganti">🔁 Ganti yang bocor dengan AI</button></div>' : '<p class="sm">✅ Tidak ditemukan kata sasaran, kalimat, atau angka soal ujian pada rangkuman. Tetap baca sekali sebelum dibagikan.</p>');
     if ($('#rganti')) $('#rganti').onclick = function () {
-      call('rangkumanGenerate', { mapel: d.mapel, rows: rangkumanRows(), stimuli: d.stimuli, soal: soalRangkuman_(d), perbaiki: $('#rt').value }, 'AI mengganti contoh yang bocor...').then(function (r) { $('#rt').value = r.rangkuman; d.rangkuman = r.rangkuman; previewRangkuman(); toast('Sudah diganti. Periksa lalu klik Simpan draft atau Terbitkan.'); }).catch(function () {});
+      call('rangkumanGenerate', { mapel: d.mapel, rows: rangkumanRows(), stimuli: d.stimuli, soal: soalRangkuman_(d), rujukan: d.rujukan || '', perbaiki: $('#rt').value }, 'AI mengganti contoh yang bocor...').then(function (r) { $('#rt').value = r.rangkuman; d.rangkuman = r.rangkuman; previewRangkuman(); toast('Sudah diganti. Periksa lalu klik Simpan draft atau Terbitkan.'); }).catch(function () {});
     };
   };
-  var previewRangkuman = function () { cekBocor(); var tx = $('#rt').value; $('#rprevBody').innerHTML = tx.trim() ? rangkumanHtml(tx) : '<span class="mut">Belum ada rangkuman. Hasil generate akan muncul di sini.</span>'; renderMath($('#rprevBody')); };
+  $('#rbuku').oninput = function () { d.rujukan = this.value; };
+  var previewRangkuman = function () { cekBocor(); pasangAnalisisRangkuman_(d, rangkumanRows, previewRangkuman); var tx = $('#rt').value; $('#rprevBody').innerHTML = tx.trim() ? rangkumanHtml(tx) : '<span class="mut">Belum ada rangkuman. Hasil generate akan muncul di sini.</span>'; renderMath($('#rprevBody')); };
   $('#ra').onclick = function () {
-    call('rangkumanGenerate', { mapel: d.mapel, rows: rangkumanRows(), stimuli: d.stimuli, soal: soalRangkuman_(d) }, 'AI aplikasi menyusun bahan belajar...').then(function (r) { $('#rt').value = r.rangkuman; d.rangkuman = r.rangkuman; previewRangkuman(); toast('Rangkuman berhasil dibuat. Periksa dan edit sebelum disimpan.'); }).catch(function () {});
+    call('rangkumanGenerate', { mapel: d.mapel, rows: rangkumanRows(), stimuli: d.stimuli, soal: soalRangkuman_(d), rujukan: d.rujukan || '' }, 'AI aplikasi menyusun bahan belajar...').then(function (r) { $('#rt').value = r.rangkuman; d.rangkuman = r.rangkuman; previewRangkuman(); toast('Rangkuman berhasil dibuat. Periksa dan edit sebelum disimpan.'); }).catch(function () {});
   };
   $('#rp').onclick = function () {
-    call('promptEksternal', { jenis: 'rangkuman', mapel: d.mapel, rows: rangkumanRows(), stimuli: d.stimuli, soal: soalRangkuman_(d) }, 'Menyiapkan prompt rangkuman...').then(function (r) { copyText(r.prompt); toast('Prompt tersalin. AI luar diminta menghasilkan rangkuman Markdown, bukan JSON.'); });
+    call('promptEksternal', { jenis: 'rangkuman', mapel: d.mapel, rows: rangkumanRows(), stimuli: d.stimuli, soal: soalRangkuman_(d), rujukan: d.rujukan || '' }, 'Menyiapkan prompt rangkuman...').then(function (r) { copyText(r.prompt); toast('Prompt tersalin. AI luar diminta menghasilkan rangkuman Markdown, bukan JSON.'); });
   };
   $('#rt').oninput = function () { d.rangkuman = $('#rt').value; previewRangkuman(); };
   previewRangkuman();
@@ -4215,7 +4241,7 @@ function v8Alasan_(judul,ket,daftar){
   $('#alx',m.el).onclick=m.close;
 }
 /* AI: tanpa ulang otomatis, ada batas waktu dan tombol Batalkan agar layar tidak berputar terus. */
-var AI_AKSI=/^(soalGenerate|soalAnalisis|soalPerbaiki|kisiGenerate|rangkumanGenerate|promptGambarUnit|mutuTelaah|mutuTelaahStep|masterCheck)$/;
+var AI_AKSI=/^(soalGenerate|soalAnalisis|soalPerbaiki|kisiGenerate|rangkumanGenerate|rangkumanAnalisis|promptGambarUnit|mutuTelaah|mutuTelaahStep|masterCheck)$/;
 var AI_BATAL=[], AI_BATAS_MS=150000;
 var apiAsli_=api;
 api=function(action,payload,opt){
