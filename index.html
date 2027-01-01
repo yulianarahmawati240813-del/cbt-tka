@@ -3311,7 +3311,10 @@ function cekKunciModal_(d, opsi) {
         (r.perbaikan ? '<div class="sm b" style="margin-top:4px">' + esc(r.perbaikan) + '</div>' : '') + tombolPerbaikan(q, r) + tombolKunciLagi(q) + '</div>';
     }).join('');
     var n = bermasalah().length;
-    el('ckB').innerHTML = diEditor && n ? '<button class="btn g sm" id="ckM"' + (massal ? ' disabled' : '') + '>🔓🔧 Buka kunci &amp; perbaiki semua yang bermasalah (' + n + ' nomor)</button>' : '';
+    var nk = diEditor ? d.soal.filter(terkunci).length : 0;
+    el('ckB').innerHTML = (diEditor && n ? '<button class="btn g sm" id="ckM"' + (massal ? ' disabled' : '') + '>🔓🔧 Buka kunci &amp; perbaiki semua yang bermasalah (' + n + ' nomor)</button>' : '') +
+      (nk ? '<button class="btn o sm" id="ckU">🔓 Buka semua kunci (' + nk + ' nomor)</button>' : '');
+    if ($('#ckU', m.el)) $('#ckU', m.el).onclick = function () { d.soal.filter(terkunci).forEach(function (q) { bukaKunci(q.no); }); gambar(); toast('Semua kunci dibuka. Perbaiki, lalu kunci lagi dan Simpan draft.'); };
     if ($('#ckM', m.el)) $('#ckM', m.el).onclick = perbaikiSemua;
     $$('[data-bu]', m.el).forEach(function (b) { b.onclick = function () { var no = Number(b.getAttribute('data-bu')); bukaKunci(no); gambar(); toast('Kunci soal no. ' + no + ' dibuka. Silakan perbaiki.'); }; });
     $$('[data-kl]', m.el).forEach(function (b) { b.onclick = function () { b.disabled = true; kunciLagi(Number(b.getAttribute('data-kl'))); }; });
@@ -3331,8 +3334,9 @@ function cekKunciModal_(d, opsi) {
   function bermasalah() { return d.soal.filter(function (q) { var r = status[q.no]; return r && !r.ok && r.pesan; }); }
   function chipKunci(q) {
     if (!diEditor) return '';
-    if (unitFinal_(d, unitNo(q.no))) return '<span class="chip g">🔒 FINAL</span>';
-    var b = bagianKunci(q); return b.length ? '<span class="chip y">🔒 dikunci: ' + b.join(', ') + '</span>' : '';
+    var tombol = function (isi) { return '<button class="btn sm o" data-bu="' + q.no + '" title="Klik untuk membuka kunci">' + isi + '</button>'; };
+    if (unitFinal_(d, unitNo(q.no))) return tombol('🔒 FINAL · Buka');
+    var b = bagianKunci(q); return b.length ? tombol('🔒 ' + b.join(', ') + ' · Buka') : '';
   }
   // Status kunci sebelumnya diingat agar bisa dikunci kembali setelah diperbaiki.
   function bukaKunci(no) {
@@ -3379,7 +3383,8 @@ function cekKunciModal_(d, opsi) {
   }
   /* ---------- perbaikan sesuai hasil cek kunci ---------- */
   function tombolPerbaikan(q, r) {
-    if (r.ok || !r.pesan) return '';
+    var u0 = diEditor && unitNo(q.no);
+    if ((r.ok || !r.pesan) && !(u0 && dibuka[u0.id] && !terkunci(q))) return '';
     if (!diEditor) return d.edit ? '<div class="row" style="margin-top:6px"><button class="btn sm g" data-be="1">✏️ Buka di editor untuk memperbaiki</button></div>' : '<div class="xs mut" style="margin-top:6px">Untuk memperbaiki, buka Koleksi Soal lalu gunakan Salin & edit.</div>';
     if (terkunci(q)) {
       var u = unitNo(q.no);
@@ -3390,7 +3395,7 @@ function cekKunciModal_(d, opsi) {
   }
   function bahan(no, pesan) {
     var u = unitsOf(d).filter(function (x) { return x.qs.some(function (q) { return q.no === no; }); })[0];
-    var rek = [{ id: 'K' + no, target: no, aspek: 'Kunci jawaban dan pembahasan', temuan: pesan || status[no].pesan, saran: 'Hitung ulang dari stimulus. Perbaiki kunci dan pembahasan, serta opsi atau pertanyaan bila tidak ada jawaban yang tepat. Bila kunci tertulis ternyata benar, pertahankan kunci dan perjelas pembahasan.', sumber: 'AI', pakai: true }];
+    var rek = [{ id: 'K' + no, target: no, aspek: 'Kunci jawaban dan pembahasan', temuan: pesan || (status[no] || {}).pesan || 'Guru meminta kunci dan pembahasan nomor ini diperiksa ulang.', saran: 'Hitung ulang dari stimulus. Perbaiki kunci dan pembahasan, serta opsi atau pertanyaan bila tidak ada jawaban yang tepat. Bila kunci tertulis ternyata benar, pertahankan kunci dan perjelas pembahasan.', sumber: 'AI', pakai: true }];
     var pl = unitPayload(u); pl.rekomendasi = rek;
     return { u: u, rek: rek, pl: pl };
   }
