@@ -224,10 +224,12 @@ table.t td textarea{min-height:56px}
 .exm{flex:1;display:flex;gap:14px;padding:14px;min-width:0;min-height:0}
 .pane{background:#fff;border-radius:16px;box-shadow:0 8px 24px rgba(27,58,138,.1);padding:18px 24px;overflow:auto;flex:1;min-width:0;font-size:var(--fs)}
 .pane.stim{border-top:6px solid #2f5fd0}.pane.qs{border-top:6px solid #ff9f43}
-.stim-teks p{margin:0 0 .65em;text-indent:2.5em;text-align:justify;line-height:1.7;hyphens:auto}
+.stim-teks p{margin:0 0 1.7em;text-indent:0;text-align:justify;line-height:1.7;hyphens:auto}
 .stim-teks p:last-child{margin-bottom:0}
 .stim-teks.puisi p{text-indent:0;text-align:left;margin:0;hyphens:manual}
 .stim-teks table,.stim-teks li{text-indent:0;text-align:left}
+textarea[data-p^="s:"][data-p$=":teks"]{text-align:justify;line-height:1.7}
+.selaras td{vertical-align:top}
 .stim-judul{text-align:center;margin-bottom:6px}
 .pane.stim>h4,.rv-stim>h3,.pr .stim>.stim-judul{text-align:center}
 .pane.stim>.fig,.rv-stim>.fig,.pr .stim>.fig,.teacher-review .stim>.fig{margin:8px auto 14px;text-align:center}
@@ -942,7 +944,20 @@ function puisi_(s) {
   var pendek = b.filter(function (x) { return x.length <= 55; }).length, titik = b.filter(function (x) { return /[.!?]["'”’)]*$/.test(x); }).length;
   return pendek / b.length >= 0.8 && titik / b.length < 0.5;
 }
+// Teks panjang tanpa Enter dipecah menjadi paragraf (2-4 kalimat). Puisi, tabel, dan teks yang sudah berparagraf dibiarkan.
+function paragrafkan_(teks) {
+  var t = String(teks == null ? '' : teks).trim();
+  if (!t || /\n|<(br|p|table|ul|ol|div)\b/i.test(t) || t.split(/\s+/).length < 55) return t;
+  var k = t.replace(/\b(dr|Dr|Jl|No|Bpk|Ny|Tn|Prof|Ir|Hj|Kec|Kab|Ds|dll|dsb)\. /g, '$1.\u00a0').split(/([.!?]["'\u201d\u2019)]?) +(?=["'\u201c\u2018]?[A-Z])/);
+  var kal = [];
+  for (var i = 0; i < k.length; i += 2) kal.push(k[i] + (k[i + 1] || ''));
+  if (kal.length < 4) return t;
+  var n = Math.max(2, Math.round(kal.length / 4)), per = Math.ceil(kal.length / n), out = [];
+  for (var j = 0; j < kal.length; j += per) out.push(kal.slice(j, j + per).join(' '));
+  return out.join('\n').replace(/\u00a0/g, ' ');
+}
 function stimTeks(s) {
+  s = paragrafkan_(s);
   if (s == null || String(s).trim() === '') return '';
   var puisi = puisi_(s), sumber = document.createElement('template'), hasil = document.createElement('div'), p = null;
   sumber.innerHTML = rich(String(s).replace(/\r\n?/g, '\n').trim());
@@ -1326,6 +1341,81 @@ function sebaranHtml_(items) {
     '<p class="xs mut">Pedoman TKA menetapkan tiga bentuk soal ini, tetapi tidak menentukan jumlah tiap bentuk dalam satu paket.</p>';
 }
 
+/* ---------------- ANALISIS KESESUAIAN SOAL DENGAN INDIKATOR ---------------- */
+// Pemeriksaan rumusan indikator (tanpa AI): stimulus, perilaku yang diukur, dan kata kerja operasional.
+function cekIndikator_(r) {
+  var t = String((r || {})['Indikator Soal'] || '').trim(), l = [];
+  if (!t) return ['indikator kosong'];
+  if (!/^disajikan\b/i.test(t)) l.push('belum diawali "Disajikan ..." (stimulus)');
+  var m = /\b(?:murid|siswa|peserta didik) (?:mampu|dapat) (\S+)/i.exec(t);
+  if (!m) l.push('belum memuat "murid mampu ..." (perilaku yang diukur)');
+  else if (/^(memahami|mengetahui|mengerti|mempelajari)$/i.test(m[1])) l.push('kata kerja "' + m[1] + '" tidak operasional');
+  return l;
+}
+function catatanIndikator_(rows) {
+  var l = (rows || []).map(function (r) { var c = cekIndikator_(r); return c.length ? 'No. ' + r['Nomor Soal'] + ': ' + c.join('; ') : ''; }).filter(Boolean);
+  return l.length ? '<p class="sm">⚠️ Rumusan indikator perlu diperbaiki:<br>' + l.map(esc).join('<br>') + '</p>' : '<p class="sm">✅ Semua indikator memuat stimulus ("Disajikan ...") dan perilaku yang diukur ("murid mampu ...").</p>';
+}
+function sidikSoal_(d, q) {
+  var st = d.stimuli.filter(function (s) { return s.id === q.stimulusId; })[0] || {};
+  return JSON.stringify([st.teks, st.promptGambar, q.pertanyaan, q.opsi, q.pernyataan, q.kunci, q.pembahasan, (q.kisi || {})['Indikator Soal']]);
+}
+function htmlSelaras_(d) {
+  var h = d.selaras || {}, ada = d.soal.filter(function (q) { return h[q.no]; });
+  var basi = function (q) { return h[q.no].sidik !== sidikSoal_(d, q); };
+  var beda = ada.filter(function (q) { return h[q.no].sesuai === false && !basi(q); });
+  var ikon = function (x, k) { return x.nilai && x.nilai[k] === false ? '❌' : (x.nilai && x.nilai[k] === true ? '✅' : '–'); };
+  var aspek = [['indikator', 'Indikator'], ['level', 'Level'], ['bentuk', 'Bentuk'], ['stimulus', 'Stimulus'], ['pengecoh', 'Pengecoh'], ['bahasa', 'Bahasa']];
+  var tabel = ada.length ? '<p class="sm b">Sesuai: ' + ada.filter(function (q) { return h[q.no].sesuai === true && !basi(q); }).length + ' · Belum sesuai: ' + beda.length + ' · Belum diperiksa: ' + (d.soal.length - ada.filter(function (q) { return h[q.no].sesuai !== null && !basi(q); }).length) + '</p><div class="tw" style="max-height:55vh"><table class="t selaras"><thead><tr><th>No</th><th>Indikator dan yang diukur soal</th>' + aspek.map(function (a) { return '<th>' + a[1] + '</th>'; }).join('') + '<th>Hasil dan saran</th></tr></thead><tbody>' +
+    ada.map(function (q) {
+      var x = h[q.no];
+      return '<tr><td><b>' + q.no + '</b></td><td class="xs">🎯 ' + esc((q.kisi || {})['Indikator Soal'] || '-') + (x.diukur ? '<br>📏 Diukur: ' + esc(x.diukur) : '') + '</td>' + aspek.map(function (a) { return '<td>' + ikon(x, a[0]) + '</td>'; }).join('') +
+        '<td class="xs">' + (basi(q) ? '🔄 Soal sudah berubah, periksa ulang.' : (x.sesuai === true ? '✅ Sesuai' : (x.sesuai === false ? '❌ <b>' + esc(x.komponen) + '</b>: ' + esc(x.temuan) + (x.saran ? '<br>Saran: ' + esc(x.saran) : '') : 'Belum diperiksa'))) + '</td></tr>';
+    }).join('') + '</tbody></table></div>' : '';
+  return '<div class="row" style="justify-content:space-between"><div class="b">🎯 Analisis kesesuaian soal dengan indikator</div><div class="row"><button class="btn b sm" id="an-ind">' + (ada.length ? 'Periksa ulang' : 'Analisis sekarang') + '</button>' + (beda.length ? '<button class="btn g sm" id="an-fix">🔧 Perbaiki ' + beda.length + ' soal yang belum sesuai</button>' : '') + '</div></div>' +
+    catatanIndikator_(d.soal.map(function (q) { var r = Object.assign({}, q.kisi); r['Nomor Soal'] = q.no; return r; })) + tabel;
+}
+async function periksaIndikator_(d, daftar, kabar) {
+  d.selaras = d.selaras || {};
+  for (var i = 0; i < daftar.length; i += 5) {
+    var bagian = daftar.slice(i, i + 5);
+    kabar('Memeriksa soal no. ' + bagian.map(function (q) { return q.no; }).join(', ') + ' ...');
+    var r = await api('soalSelaras', { mapel: d.mapel, stimuli: d.stimuli, soal: bagian }, { retry: 0 });
+    r.rows.forEach(function (x) { var q = bagian.filter(function (y) { return y.no === x.no; })[0]; if (q) { x.sidik = sidikSoal_(d, q); d.selaras[x.no] = x; } });
+  }
+}
+function pasangSelaras_() {
+  var d = S.draft, el = $('#pind'); if (!el) return;
+  el.innerHTML = htmlSelaras_(d);
+  var kerja = function (judul, isi) {
+    if (!S.hasKey) { toast('API Key AI belum diisi admin.', 'er'); return; }
+    loading(true, judul);
+    isi(function (t) { loading(true, t); }).then(function () { loading(false); editorSoal(); }).catch(function (e) { loading(false); editorSoal(); toast(e.message || 'Analisis belum berhasil.', 'er'); });
+  };
+  $('#an-ind').onclick = function () { kerja('Menganalisis kesesuaian...', function (kabar) { return periksaIndikator_(d, d.soal.slice(), kabar); }); };
+  if ($('#an-fix')) $('#an-fix').onclick = function () {
+    confirmBox('AI akan memperbaiki soal yang belum sesuai indikator, lalu memeriksanya lagi. Bagian yang dikunci dan yang sudah FINAL tidak diubah.', 'Perbaiki').then(function (ya) {
+      if (!ya) return;
+      kerja('Memperbaiki soal...', async function (kabar) {
+        var ulang = [], lewat = 0;
+        var us = unitsOf(d);
+        for (var i = 0; i < us.length; i++) {
+          var u = us[i], salah = u.qs.filter(function (q) { var x = d.selaras[q.no]; return x && x.sesuai === false && x.sidik === sidikSoal_(d, q); });
+          if (!salah.length) continue;
+          if (unitFinal_(d, u)) { lewat += salah.length; continue; }
+          var rek = salah.map(function (q) { var x = d.selaras[q.no]; return { id: 'I' + q.no, target: q.no, aspek: 'Perbaikan: ' + (x.komponen || 'indikator'), temuan: x.temuan, saran: x.saran, sumber: 'AI', pakai: true }; });
+          kabar('Memperbaiki soal no. ' + salah.map(function (q) { return q.no; }).join(', ') + ' ...');
+          var h = await perbaikiAI_({ mapel: d.mapel, stimulus: u.st, soal: u.qs, rekomendasi: rek }, kabar);
+          pasangPerbaikan_(u, h);
+          ulang = ulang.concat(salah.map(function (q) { return q.no; }));
+        }
+        await periksaIndikator_(d, d.soal.filter(function (q) { return ulang.indexOf(q.no) >= 0; }), kabar);
+        toast((ulang.length ? 'Perbaikan selesai. Periksa hasilnya, lalu Simpan draft.' : 'Tidak ada yang diubah.') + (lewat ? ' ' + lewat + ' soal FINAL dilewati.' : ''));
+      });
+    });
+  };
+}
+
 /* ---------------- KISI-KISI ---------------- */
 VIEWS.kisi = function () {
   S.kisi = S.kisi || null;
@@ -1380,6 +1470,7 @@ VIEWS.kisi = function () {
     var cnt = {}; k.rows.forEach(function (r) { var b = r['Bentuk Soal']; cnt[b] = (cnt[b] || 0) + 1; });
     $('#kEd').innerHTML = '<div class="card"><div class="row mb"><label class="f grow">Judul kisi-kisi<input id="kj" value="' + esc(k.judul) + '"' + (locked ? ' readonly' : '') + '></label><span class="chip b">' + mapelIkon(k.mapel) + ' ' + mapelNama(k.mapel) + '</span><span class="chip">' + k.rows.length + ' butir</span><span class="chip y">' + Object.keys(cnt).map(function (x) { return x + ': ' + cnt[x]; }).join(' / ') + '</span></div>' +
       '<div class="card mb" id="ksebar">' + sebaranHtml_(sebaranKisi_(k.rows)) + '</div>' +
+      '<div class="card mb">' + catatanIndikator_(k.rows) + '</div>' +
       '<div class="tw" style="max-height:62vh"><table class="t"><thead><tr>' + cols.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr></thead><tbody>' +
       k.rows.map(function (r, i) { return '<tr>' + cols.map(function (c) { return '<td>' + cell(r, c, i) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
       '<div class="row mt" style="margin-top:14px">' + (locked ? '<span class="chip y">Baca saja — salin untuk mengedit</span><button class="btn g" id="kcopy">⎘ Salin &amp; edit</button><button class="btn" id="kn">✍️ Gunakan untuk buat soal</button>' : '<button class="btn g" id="ks">💾 Simpan kisi-kisi</button><button class="btn" id="kn">✍️ Simpan dan buat soal</button>') + '<button class="btn b" id="kcheckv8">Cek matriks & indikator</button><button class="btn o" id="kupv8">Rancangan baru V8</button><button class="btn b" id="kdownload">⬇️ Unduh</button><button class="btn ghost" id="kc">Tutup</button></div></div>';
@@ -1698,6 +1789,13 @@ function rapikanDraft_(d) {
     q.kisi = q.kisi || {};
     if (!d.stimuli.some(function (s) { return s.id === q.stimulusId; })) d.stimuli.push({ id: q.stimulusId, judul: '', teks: '', gambar: '', promptGambar: '' });
   });
+  // Matematika: gambar milik soal tunggal diletakkan di stimulus (di bawah judul). Unit final atau terkunci dibiarkan.
+  if (d.mapel === 'mtk') d.stimuli.forEach(function (st) {
+    var qs = d.soal.filter(function (q) { return q.stimulusId === st.id; }), q = qs[0];
+    if (qs.length !== 1 || st.terkunci || (q.kunciBagian || {}).pertanyaan || (d.mutu && d.mutu[st.id])) return;
+    if (q.gambar && !st.gambar) { st.gambar = q.gambar; q.gambar = ''; if (q.promptGambar && !st.promptGambar) st.promptGambar = q.promptGambar; q.promptGambar = ''; }
+    else if (q.promptGambar && !q.gambar && !st.promptGambar && !st.gambar) { st.promptGambar = q.promptGambar; q.promptGambar = ''; }
+  });
 }
 // Bila editor gagal tampil, tunjukkan sebabnya di layar.
 function editorSoal() {
@@ -1721,6 +1819,7 @@ function editorSoalInti_() {
     '<button class="btn" id="sd">💾 Simpan draft</button><button class="btn g" id="st">✅ Simpan dan terbitkan</button><button class="btn b" id="v8preview">👁 Pratinjau siswa</button><button class="btn b" id="v8all">Validasi semua unit</button><button class="btn g" id="pbs">🔧 Perbaiki semua sesuai catatan</button><button class="btn o" id="ckb">🔑 Cek kunci</button><button class="btn b" id="pc">🖨️ Cetak/unduh</button><button class="btn ghost" id="rh">📚 Riwayat prompt</button><button class="btn ghost" id="tu">Tutup</button></div>' +
     '<div class="xs mut mt" style="margin-top:8px">Draft bersama dapat ditinjau dan disalin guru. Paket terbit V8 harus lulus semua tahap dan disetujui guru. ' + (d.status === 'Siap' ? '<span class="chip g">Terbit</span>' : '<span class="chip y">Draft</span>') + ' <span class="chip b" id="v8cnt"></span></div><label class="f mt">Akses draft<select id="v8akses"><option value="Bersama"'+(d.akses!=='Pribadi'?' selected':'')+'>Bersama (bank soal)</option><option value="Pribadi"'+(d.akses==='Pribadi'?' selected':'')+'>Pribadi (hanya pemilik)</option></select></label>' +
     '<div class="card mt" id="psebar" style="margin-top:12px">' + sebaranHtml_(sebaranSoal_(d.soal)) + '</div>' +
+    '<div class="card mt" id="pind" style="margin-top:12px"></div>' +
     '<details class="card top y" style="margin-top:12px"><summary style="font-weight:900;cursor:pointer">📚 Rangkuman materi belajar mandiri</summary><p class="sm mut">Buat rangkuman dengan AI di aplikasi atau AI luar. Hasil akan tampil di bawah, dapat diperiksa dan diedit manual sebelum disimpan ke paket. Rangkuman berisi materi, rumus, latihan baru, pembahasan, dan kunci jawaban latihan. Latihan tidak menyalin soal paket.</p><div class="row"><button class="btn g sm" id="ra">✨ Generate dengan AI aplikasi</button><button class="btn o sm" id="rp">🌐 Salin prompt AI luar</button><button class="btn b sm" id="rs">💾 Simpan rangkuman</button><button class="btn b sm" id="rdl">⬇️ Unduh PDF</button><button class="btn ghost sm" id="rpdf">📄 Cetak</button></div><label class="f" style="margin-top:9px">Editor rangkuman (guru dapat mengubah hasil AI)<textarea id="rt" rows="12" placeholder="Generate melalui AI atau tempel rangkuman AI luar di sini...">' + esc(d.rangkuman || '') + '</textarea></label><div class="study-summary" id="rprev" style="margin-top:10px"><div class="b">Pratinjau rangkuman untuk murid</div><div class="rangkuman" id="rprevBody"></div></div></details></div>' +
     '<div class="v8-editor"><div class="card" style="padding:12px"><div class="b sm mb">Navigasi unit soal</div><div class="unitnav v8-unitnav" id="un"></div></div><div id="ue"></div></div>');
   $('#v8preview').onclick=function(){var u=us.find(function(x){return x.id===d.u;});v8Preview_(d,u&&u.qs[0].no);};
@@ -1729,6 +1828,7 @@ function editorSoalInti_() {
   $('#ckb').onclick=function(){cekKunciModal_(d,{buka:bukaNomor_});};
   if($('#v8akses'))$('#v8akses').onchange=function(){d.akses=this.value;};
   v8UpdateCount_(d);
+  pasangSelaras_();
   var rangkumanRows = function () { return d.soal.map(function (q) { var r = JSON.parse(JSON.stringify(q.kisi || {})); r['Nomor Soal'] = q.no; r['Bentuk Soal'] = r['Bentuk Soal'] || (q.tipe === 'MCMA' ? 'PGK MCMA' : (q.tipe === 'KATEGORI' ? 'PGK Kategori' : 'Pilihan Ganda')); return r; }); };
   var previewRangkuman = function () { var tx = $('#rt').value; $('#rprevBody').innerHTML = tx.trim() ? rangkumanHtml(tx) : '<span class="mut">Belum ada rangkuman. Hasil generate akan muncul di sini.</span>'; renderMath($('#rprevBody')); };
   $('#ra').onclick = function () {
@@ -3478,8 +3578,10 @@ function inputHtml(q, answers) {
 function drawQ() {
   var q = P.v.soal[P.cur], st = P.v.stimuli[q.stimulusId], box = $('#exm');
   var qh = '<div class="pane qs"><div class="rich" style="margin-bottom:10px">' + rich(q.pertanyaan) + '</div>' + figure(q) + inputHtml(q) + '</div>';
+  var naik = st && !st.gambar && q.gambar && (P.sesi || {}).mapel === 'mtk' && P.v.soal.filter(function (x) { return x.stimulusId === q.stimulusId; }).length === 1;
   var has = st && (st.teks || st.gambar);
-  box.innerHTML = (has ? '<div class="pane stim" id="stp"><h4>' + esc(st.judul || 'Bacaan') + '</h4>' + figure(st) + stimTeks(st.teks) + '</div>' : '') + qh;
+  if (naik && has) qh = qh.replace(figure(q), '');
+  box.innerHTML = (has ? '<div class="pane stim" id="stp"><h4>' + esc(st.judul || 'Bacaan') + '</h4>' + figure(naik ? q : st) + stimTeks(st.teks) + '</div>' : '') + qh;
   R(box);
   var nl = $('#nomorLbl'); if (nl) nl.textContent = 'Soal nomor ' + (P.cur + 1) + ' dari ' + P.v.soal.length;
   var qs = $$('.qs', box)[0];
