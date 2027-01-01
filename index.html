@@ -585,7 +585,7 @@ window.google = { script: { get run() {
       if (!/^https?:\/\//.test(window.CBT_FUNCTION_URL || '')) { gagal(new Error('Alamat server belum diisi di berkas config.js.')); return; }
       var batal = window.AbortController ? new AbortController() : null, jam = batal ? setTimeout(function () { batal.abort(); }, 180000) : null;
       fetch(CBT_FUNCTION_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: action, token: token, payload: payload }), signal: batal ? batal.signal : undefined })
-        .then(function (res) { if (!res.ok) throw new Error('Server menjawab kode ' + res.status + '.'); return res.text(); })
+        .then(function (res) { if (!res.ok) throw new Error(res.status === 546 || res.status === 504 ? 'Server menunggu AI terlalu lama lalu dihentikan (kode ' + res.status + '). Coba lagi.' : 'Server menjawab kode ' + res.status + '.'); return res.text(); })
         .then(function (t) { clearTimeout(jam); ok(t); })
         .catch(function (e) { clearTimeout(jam); gagal(new Error('Koneksi ke server bermasalah. ' + (e && e.message || ''))); });
     }
@@ -3291,7 +3291,8 @@ function cekKunciModal_(d, opsi) {
   opsi = opsi || {};
   var status = {}, jalan = false, luar = null, tempel = '', dibuka = {}, massal = false;
   var diEditor = d === S.draft;
-  var muatan = function (soal) { return { stimuli: d.stimuli, soal: soal }; };
+  // Hanya stimulus milik nomor yang dikirim, agar permintaan ringan.
+  var muatan = function (soal) { return { stimuli: d.stimuli.filter(function (s) { return soal.some(function (q) { return q.stimulusId === s.id; }); }), soal: soal }; };
   var belum = function () { return d.soal.filter(function (q) { return !(status[q.no] && status[q.no].ok); }); };
   var m = modal('<h3>🔑 Cek kunci dan pembahasan</h3><div class="sm mut">Soal baru bisa diterbitkan dan dipakai ujian setelah semua nomor berstatus ✅. AI membantu, tetapi bisa keliru: keputusan akhir ada pada guru.</div>' +
     '<div class="row" style="gap:6px;margin:10px 0"><b id="ckN" class="grow"></b><button class="btn b sm" id="ckA">🤖 Cek dengan AI aplikasi</button></div>' +
@@ -3434,11 +3435,17 @@ function cekKunciModal_(d, opsi) {
   el('ckA').onclick = async function () {
     if (jalan) return; jalan = true; var antre = belum(), tombol = this;
     tombol.disabled = true;
-    var galat = '', gagal = 0;
-    for (var i = 0; i < antre.length && m.el.isConnected; i += 3) {
-      tombol.textContent = 'Memeriksa ' + Math.min(i + 3, antre.length) + ' dari ' + antre.length + '...';
-      try { terima((await api('cekAI', muatan(antre.slice(i, i + 3)), { retry: 0 })).rows); gagal = 0; }
-      catch (e) { galat = e.message; gagal++; toast(e.message, 'er'); if (gagal >= 2 || e.code === 'NOKEY' || e.code === 'AI_QUOTA') break; }
+    var galat = '', gagal = 0, porsi = 3;
+    for (var i = 0; i < antre.length && m.el.isConnected;) {
+      var bagian = antre.slice(i, i + porsi);
+      tombol.textContent = 'Memeriksa ' + Math.min(i + bagian.length, antre.length) + ' dari ' + antre.length + '...';
+      try { terima((await api('cekAI', muatan(bagian), { retry: 0 })).rows); gagal = 0; galat = ''; i += bagian.length; }
+      catch (e) {
+        // Server terputus atau kehabisan waktu: ulangi nomor yang sama satu per satu.
+        if (porsi > 1 && /kode (546|504)|Koneksi ke server/.test(e.message)) { porsi = 1; toast('Server terlalu lama. Diulang satu per satu...'); continue; }
+        galat = e.message; gagal++; toast(e.message, 'er'); i += bagian.length;
+        if (gagal >= 2 || e.code === 'NOKEY' || e.code === 'AI_QUOTA') break;
+      }
     }
     if (galat && m.el.isConnected) el('ckN').textContent = '⚠️ ' + galat + ' Nomor yang belum dicek bisa diulang, dicek lewat AI luar, atau ditandai setelah Anda hitung sendiri.';
     jalan = false; tombol.disabled = false; tombol.textContent = '🤖 Cek dengan AI aplikasi';
