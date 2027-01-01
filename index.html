@@ -1923,7 +1923,7 @@ function editorSoalInti_() {
   var us = unitsOf(d);
   V(pageHead('✍️', 'Editor Soal', mapelIkon(d.mapel) + ' ' + mapelNama(d.mapel) + ' · ' + d.soal.length + ' butir. Periksa setiap bagian, perbaiki, lalu simpan. (Versi ' + VERSI_LAYAR + ')') +
     '<div class="card top mb"><div class="row"><label class="f grow" style="min-width:240px">Nama paket soal<input id="pn" value="' + esc(d.nama) + '" placeholder="Nama paket soal"' + (d.kisiJudul ? ' readonly' : '') + '>' + (d.kisiJudul ? '<span class="xs mut">Nama otomatis, kodenya sama dengan kisi-kisi: ' + esc(kodeKisi_(d.kisiId)) + '</span>' : '') + '</label>' +
-    '<button class="btn" id="sd">💾 Simpan draft</button><button class="btn g" id="st">✅ Simpan dan terbitkan</button><button class="btn b" id="v8preview">👁 Pratinjau siswa</button><button class="btn b" id="v8all">Validasi semua unit</button><button class="btn g" id="pbs">🔧 Perbaiki semua sesuai catatan</button><button class="btn o" id="ckb">🔑 Cek kunci</button><button class="btn b" id="pc">🖨️ Cetak/unduh</button><button class="btn ghost" id="rh">📚 Riwayat prompt</button><button class="btn ghost" id="tu">Tutup</button></div>' +
+    '<button class="btn" id="sd">💾 Simpan draft</button><button class="btn g" id="st">✅ Simpan dan terbitkan</button> <button class="btn o" id="sk">🔍 Periksa kendala terbit</button><button class="btn b" id="v8preview">👁 Pratinjau siswa</button><button class="btn b" id="v8all">Validasi semua unit</button><button class="btn g" id="pbs">🔧 Perbaiki semua sesuai catatan</button><button class="btn o" id="ckb">🔑 Cek kunci</button><button class="btn b" id="pc">🖨️ Cetak/unduh</button><button class="btn ghost" id="rh">📚 Riwayat prompt</button><button class="btn ghost" id="tu">Tutup</button></div>' +
     '<div class="xs mut mt" style="margin-top:8px">Draft bersama dapat ditinjau dan disalin guru. Paket terbit V8 harus lulus semua tahap dan disetujui guru. ' + (d.status === 'Siap' ? '<span class="chip g">Terbit</span>' : '<span class="chip y">Draft</span>') + ' <span class="chip b" id="v8cnt"></span></div><label class="f mt">Akses draft<select id="v8akses"><option value="Bersama"'+(d.akses!=='Pribadi'?' selected':'')+'>Bersama (bank soal)</option><option value="Pribadi"'+(d.akses==='Pribadi'?' selected':'')+'>Pribadi (hanya pemilik)</option></select></label>' +
     '<div class="card mt" id="psebar" style="margin-top:12px">' + sebaranHtml_(sebaranSoal_(d.soal)) + '</div>' +
     '<div class="card mt" id="pind" style="margin-top:12px"></div>' +
@@ -1982,13 +1982,22 @@ function editorSoalInti_() {
     return Promise.resolve(true);
   };
   var save = function (status) {
-    pre(status).then(function (ok) {
-      if (!ok) return;
-      call('paketSave', { paketId: d.paketId, nama: d.nama, mapel: d.mapel, kisiId: d.kisiId, stimuli: d.stimuli, soal: d.soal, rangkuman: d.rangkuman || '', status: status, mutu:d.mutu||{}, akses:d.akses||'Bersama', asalPaket:d.asalPaket||'' }, 'Menyimpan paket...').then(function (r) {
+    var lanjut = function () {
+      pre(status).then(function (ok) {
+        if (!ok) return;
+        call('paketSave', { paketId: d.paketId, nama: d.nama, mapel: d.mapel, kisiId: d.kisiId, stimuli: d.stimuli, soal: d.soal, rangkuman: d.rangkuman || '', status: status, mutu:d.mutu||{}, akses:d.akses||'Bersama', asalPaket:d.asalPaket||'' }, 'Menyimpan paket...').then(function (r) {
         d.paketId = r.paketId; kumpulHapus_(d.kisiId); d.status = r.status; d.akses=r.akses||d.akses; d.mutuV8=r.mutuV8||''; d.nama = r.nama || d.nama; if (S.kisi && S.kisi.id === d.kisiId) S.kisi.edit = false; toast(status === 'Siap' ? 'Paket diterbitkan dan siap dipakai.' : 'Draft tersimpan.'); editorSoal();
-      }).catch(function (e) { if (e.code === 'CEK_KUNCI') cekKunciModal_(d, { buka: bukaNomor_ }); });
-    });
+        }).catch(function (e) {
+          // Tunjukkan letak masalahnya; bila pemeriksaan tidak tersedia, pakai jendela cek kunci seperti semula.
+          periksaKendala_(d, { pesan: e.message }).catch(function () { loading(false); if (e.code === 'CEK_KUNCI') cekKunciModal_(d, { buka: bukaNomor_ }); });
+        });
+      });
+    };
+    if (status !== 'Siap') { lanjut(); return; }
+    d.nama = $('#pn').value.trim(); loading(true, 'Memeriksa kesiapan terbit...');
+    api('paketPeriksa', muatanPeriksa_(d), { retry: 1 }).then(function (r) { loading(false); if (r.masalah.length) tampilKendala_(d, r.masalah, {}); else lanjut(); }, function () { loading(false); lanjut(); });
   };
+  $('#sk').onclick = function () { d.nama = $('#pn').value.trim(); loading(true, 'Memeriksa kendala...'); periksaKendala_(d).catch(function (e) { loading(false); toast(e.message, 'er'); }); };
   $('#sd').onclick = function () { save('Draft'); };
   $('#st').onclick = function () { save('Siap'); };
   $('#pc').onclick = function () { dialogCetak(d); };
@@ -3479,7 +3488,61 @@ function dialogRiwayat(mapelAwal) {
   $('#rws', m.el).onclick = function () { var mp = $('#rwm', m.el).value, tx = $('#rwg', m.el).value; call('gayaSimpan', { mapel: mp, teks: tx }).then(function () { data.gaya[mp] = tx; toast('Gaya acuan tersimpan.'); }); };
   muat();
 }
+
+/* ---------- daftar kendala simpan dan terbit ---------- */
+function muatanPeriksa_(d) { return { paketId: d.paketId, nama: d.nama, mapel: d.mapel, kisiId: d.kisiId, stimuli: d.stimuli, soal: d.soal, mutu: d.mutu || {} }; }
+function periksaKendala_(d, opsi) {
+  opsi = opsi || {};
+  return api('paketPeriksa', muatanPeriksa_(d), { retry: 1 }).then(function (r) { loading(false); tampilKendala_(d, r.masalah, opsi); return r.masalah; });
+}
+function tampilKendala_(d, masalah, opsi) {
+  var JUDUL = { paket: '📦 Paket', isi: '✏️ Isi soal perlu diperbaiki', final: '🔒 Belum FINAL', kunci: '🔑 Kunci belum dicek', kisi: '🧩 Kisi-kisi', info: 'ℹ️ Catatan' };
+  var urut = ['paket', 'isi', 'final', 'kunci', 'kisi', 'info'];
+  var nomorFinal = []; masalah.forEach(function (x) { if (x.jenis === 'final') nomorFinal.push(x.no[0]); });
+  var isi = urut.map(function (j) {
+    var l = masalah.filter(function (x) { return x.jenis === j; });
+    if (!l.length) return '';
+    return '<div class="b sm" style="margin:12px 0 4px">' + JUDUL[j] + ' (' + l.length + ')</div>' + l.map(function (x) {
+      return '<div class="card" style="margin-bottom:6px;padding:8px">' + (x.no.length ? '<b>No. ' + x.no.join(', ') + '</b> · ' : '') + esc(x.pesan) + (x.saran ? '<div class="sm mut">' + esc(x.saran) + '</div>' : '') +
+        '<div class="row" style="gap:6px;margin-top:4px">' + x.no.slice(0, j === 'kunci' ? 0 : 3).map(function (n) { return '<button class="btn sm ghost" data-kd="' + n + '">Buka soal ' + n + '</button>'; }).join('') +
+        (j === 'final' ? '<button class="btn sm g" data-kf="' + x.no[0] + '">✅ Tandai Final</button>' : '') + (j === 'kunci' ? '<button class="btn sm g" data-kk="1">🔑 Buka Cek kunci</button>' : '') + '</div></div>';
+    }).join('');
+  }).join('');
+  var m = modal('<h3>' + (masalah.length ? '🚧 Yang masih menghalangi' : '✅ Tidak ada kendala') + '</h3>' +
+    (opsi.pesan ? '<div class="catat">Pesan server: ' + esc(opsi.pesan) + '</div>' : '') +
+    '<div class="sm mut">' + (masalah.length ? 'Selesaikan dari atas ke bawah, lalu klik Periksa lagi.' : (opsi.pesan ? 'Syarat soal sudah lengkap. Gangguannya ada pada koneksi atau server; coba simpan lagi.' : 'Paket siap diterbitkan.')) + '</div>' +
+    '<div style="max-height:52vh;overflow:auto">' + isi + '</div>' +
+    '<div class="row" style="justify-content:flex-end;gap:6px;margin-top:10px">' + (nomorFinal.length > 1 ? '<button class="btn g" id="kdS">✅ Tandai Final semua (' + nomorFinal.length + ' unit)</button>' : '') +
+    '<button class="btn b" id="kdU">🔄 Periksa lagi</button><button class="btn ghost" id="kdX">Tutup</button></div>', { wide: true, static: true });
+  var unit = function (no) { return unitsOf(d).filter(function (u) { return u.qs.some(function (q) { return q.no === no; }); })[0]; };
+  var ulang = function () { m.close(); loading(true, 'Memeriksa kendala...'); periksaKendala_(d).catch(function (e) { loading(false); toast(e.message, 'er'); }); };
+  $('#kdX', m.el).onclick = m.close;
+  $('#kdU', m.el).onclick = ulang;
+  $$('[data-kd]', m.el).forEach(function (b) { b.onclick = function () { m.close(); bukaNomor_(Number(b.getAttribute('data-kd'))); }; });
+  $$('[data-kk]', m.el).forEach(function (b) { b.onclick = function () { m.close(); cekKunciModal_(d, { buka: bukaNomor_ }); }; });
+  $$('[data-kf]', m.el).forEach(function (b) { b.onclick = function () {
+    var u = unit(Number(b.getAttribute('data-kf'))); if (!u) return;
+    if (unitFinal_(d, u)) v8Invalidate_(u.id);
+    d.u = u.id; b.disabled = true;
+    v8Final_(d, u, function () { if (unitFinal_(d, u)) b.textContent = '✔ FINAL'; else b.disabled = false; });
+  }; });
+  if ($('#kdS', m.el)) $('#kdS', m.el).onclick = async function () {
+    var gagal = [];
+    for (var i = 0; i < nomorFinal.length; i++) {
+      var u = unit(nomorFinal[i]); if (!u) continue;
+      loading(true, 'Menandai final ' + (i + 1) + ' dari ' + nomorFinal.length + '...');
+      try {
+        var r = await api('mutuFinal', Object.assign(v8Payload_(d, u), { confirm: true, abaikan: true }), { retry: 1 });
+        if (r && r.ticket) { d.mutu = d.mutu || {}; d.mutu[u.id] = r.ticket; u.qs.forEach(function (q) { q.cek = false; }); } else gagal.push(nomorFinal[i]);
+      } catch (e) { gagal.push(nomorFinal[i]); }
+    }
+    loading(false); editorSoal();
+    if (gagal.length) toast('Belum bisa difinalkan: no. ' + gagal.join(', '), 'er');
+    ulang();
+  };
+}
 </script>
+
 <script>
 /* =====================================================
  * JsPengawas : konfigurasi Safe Exam Browser, bukti pengawasan
