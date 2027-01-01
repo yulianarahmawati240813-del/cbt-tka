@@ -1521,7 +1521,7 @@ VIEWS.kisi = function () {
       '<div class="card mb">' + catatanIndikator_(k.rows) + '</div>' +
       '<div class="tw" style="max-height:62vh"><table class="t"><thead><tr>' + cols.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr></thead><tbody>' +
       k.rows.map(function (r, i) { return '<tr>' + cols.map(function (c) { return '<td>' + cell(r, c, i) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
-      '<div class="row mt" style="margin-top:14px">' + (locked ? '<span class="chip y">Baca saja — salin untuk mengedit</span><button class="btn g" id="kcopy">⎘ Salin &amp; edit</button><button class="btn" id="kn">✍️ Gunakan untuk buat soal</button>' : '<button class="btn g" id="ks">💾 Simpan kisi-kisi</button><button class="btn" id="kn">✍️ Simpan dan buat soal</button>') + '<button class="btn b" id="kcheckv8">Cek matriks & indikator</button><button class="btn o" id="kupv8">Rancangan baru V8</button><button class="btn b" id="kdownload">⬇️ Unduh</button><button class="btn ghost" id="kc">Tutup</button></div></div>';
+      '<div class="row mt" style="margin-top:14px">' + (locked ? '<span class="chip y">Baca saja — salin untuk mengedit</span><button class="btn g" id="kcopy">⎘ Salin &amp; edit</button><button class="btn" id="kn">✍️ Gunakan untuk buat soal</button>' : '<button class="btn g" id="ks">💾 Simpan kisi-kisi</button><button class="btn" id="kn">✍️ Simpan dan buat soal</button>') + '<button class="btn b" id="kcheckv8">Cek matriks & indikator</button><button class="btn b" id="kdownload">⬇️ Unduh</button><button class="btn ghost" id="kc">Tutup</button></div></div>';
     $$('#kEd [data-i]').forEach(function (el) { el.oninput = el.onchange = function () { var r=k.rows[Number(el.getAttribute('data-i'))], c=el.getAttribute('data-c');r[c]=el.value;if(c==='Bentuk Soal')$('#ksebar').innerHTML=sebaranHtml_(sebaranKisi_(k.rows));if(c==='Tema'&&k.mapel==='bindo'&&r['ID Matriks'])k.rows.filter(function(x){return x['Kode Wacana']===r['Kode Wacana'];}).forEach(function(x){x.Tema=el.value;}); }; });
     $$('[data-v8focus]', $('#kEd')).forEach(function(b){b.onclick=function(){var i=Number(b.getAttribute('data-v8focus'));v8Rebind_(k,i,drawKisi);};});
     $('#kj').oninput = function () { k.judul = this.value; };
@@ -1529,7 +1529,6 @@ VIEWS.kisi = function () {
     if ($('#ks')) $('#ks').onclick = save;
     $('#kn').onclick = function () { if (locked) { bukaPenyusunBaru_(); } else save().then(bukaPenyusunBaru_); };
     $('#kcheckv8').onclick=function(){v8KisiReport_(k,false);};
-    $('#kupv8').onclick=function(){v8UpgradeKisi_(k,function(x){S.kisi=x;drawKisi();});};
     $('#kdownload').onclick = function () { dialogUnduhKisi(k); };
     if ($('#kcopy')) $('#kcopy').onclick = function () { this.disabled = true; call('kisiDuplikat',{id:k.id},'Menyalin kisi-kisi...',{retry:0}).then(function(r){return call('kisiGet',{id:r.kisiId});}).then(function(d){S.kisi=d;drawKisi();drawList();toast('Salinan milik Anda siap diedit.');}).catch(function(){if($('#kcopy'))$('#kcopy').disabled=false;}); };
     $('#kc').onclick = function () { S.kisi = null; drawKisi(); };
@@ -4463,9 +4462,6 @@ function v8CoverageBank_(){
   var m=modal('<h3>Pemetaan cakupan koleksi</h3><label class="f">Mapel<select id="v8covm"><option value="bindo">Bahasa Indonesia</option><option value="mtk">Matematika</option></select></label><div id="v8covout" class="mt"></div><button class="btn ghost mt" id="v8covx">Tutup</button>',{wide:true});
   function load(){var a=$('#v8covout',m.el);a.textContent='Memetakan...';api('masterCoverage',{mapel:$('#v8covm',m.el).value},{retry:0}).then(function(r){a.innerHTML='<p class="sm">'+r.valid+' kisi-kisi V8 sesuai struktur dari '+r.diperiksa+' diperiksa ('+r.jumlah+' total; '+r.dilewati+' tidak sesuai/warisan). Jumlah menunjukkan cakupan rancangan, bukan mutu soal.</p>'+v8CoverageHtml_(r.coverage);}).catch(function(e){a.textContent=e.message;});}
   $('#v8covm',m.el).onchange=load;$('#v8covx',m.el).onclick=m.close;load();
-}
-function v8UpgradeKisi_(k,done){
-  confirmBox('Buat rancangan baru dari master V8. Indikator dan bentuk dapat berbeda; kisi-kisi serta paket lama tidak diubah. Anda dapat mengedit rancangan baru sebelum menyimpannya.','Buat rancangan V8').then(function(y){if(!y)return;call('kisiGenerate',{mapel:k.mapel,useAI:!!S.hasKey},'Menyusun breakdown master V8...',{retry:0}).then(function(r){done({id:null,mapel:k.mapel,judul:k.judul+' (V8)',rows:r.rows,cols:r.cols,asalKisi:k.id||''});});});
 }
 function v8Rebind_(k,i,done){
   var row=k.rows[i];call('masterOptions',{mapel:k.mapel,row:row},'Memuat pilihan master...').then(function(opts){
