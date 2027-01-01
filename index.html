@@ -2050,13 +2050,29 @@ function editorSoalInti_() {
   $('#rh').onclick = function () { dialogRiwayat(d.mapel); };
   $('#tu').onclick = function () { confirmBox('Tutup editor? Perubahan yang belum disimpan akan hilang.', 'Tutup', true).then(function (y) { if (y) { S.draft = null; renderGuru('bank'); } }); };
 }
+// Dihitung sama seperti pemeriksa di server (AI.txt: wc_).
+function hitungKata_(s) {
+  var t = String(s || '').replace(/<[^>]*>/g, ' ').replace(/\$[^$]*\$/g, ' x ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+  return t ? t.split(' ').filter(function (w) { return /[A-Za-z0-9]/.test(w); }).length : 0;
+}
+function infoKata_(mapel, u) {
+  var teks = String(u.st.teks || ''), n = hitungKata_(teks);
+  var p = teks.split(/\n+/).filter(function (x) { return hitungKata_(x) > 0; }).length;
+  var isi = '📏 ' + n + ' kata · ' + p + ' paragraf';
+  var k = (u.qs[0] && u.qs[0].kisi) || {};
+  var puisi = /puisi/i.test(String(k['Jenis Teks'] || k['Subkompetensi'] || '')) || /(^|\n)\s*[^.!?\n]{1,55}\n[^.!?\n]{1,55}\n/m.test(teks);
+  if (mapel !== 'bindo') return '<span class="chip b">' + isi + '</span>';
+  if (puisi) return '<span class="chip b">' + isi + '</span><span class="xs mut">Puisi: tanpa batas jumlah kata.</span>';
+  var ket = n < 150 ? 'kurang ' + (150 - n) + ' kata' : (n > 200 ? 'lebih ' + (n - 200) + ' kata' : 'sudah sesuai');
+  return '<span class="chip ' + (n >= 150 && n <= 200 ? 'g' : 'y') + '">' + isi + ' · ' + ket + '</span><span class="xs mut">Target prosa 150–200 kata (judul tidak dihitung).</span>';
+}
 function drawUnit(u) {
   var d = S.draft, ue = $('#ue'); if (!u) { ue.innerHTML = ''; return; }
   var tipeNama = { PG: 'Pilihan Ganda', MCMA: 'PGK MCMA (pilih lebih dari satu)', KATEGORI: 'PGK Kategori (Benar/Salah)' };
   var tk = v8Ticket_(d, u.id), sudah = !!(tk && tk.data.approved), finalTxt = sudah ? '✔ FINAL (klik untuk batalkan)' : '✅ Tandai Final';
   var h = '<div class="card top"><div class="row" style="justify-content:space-between"><h3 style="margin:0">' + (u.qs.length > 1 || d.mapel === 'bindo' ? '📖 Stimulus / Wacana' : '📄 Konteks soal') + '</h3><div class="row"><button class="btn sm b" data-an="' + u.id + '">🔎 Analisis AI (mendalam)</button><button class="btn sm o" data-regen="' + u.id + '">🤖 Buat ulang bagian ini dengan AI</button><button class="btn sm ' + (u.st.terkunci ? 'g' : 'ghost') + '" data-ks="' + u.id + '">' + (u.st.terkunci ? '🔒 Stimulus terkunci (klik untuk buka)' : '🔓 Kunci stimulus') + '</button></div></div>' +
     '<div class="xs mut">Dipakai oleh soal no. ' + u.qs.map(function (q) { return q.no; }).join(', ') + '</div>' +
-    '<label class="f mt" style="margin-top:8px">Judul<input data-p="s:' + u.id + ':judul" value="' + esc(u.st.judul || '') + '"></label>' + mediaBlock('s:' + u.id, u.st) + ta('s:' + u.id + ':teks', 'Teks stimulus', 9, '(tekan Enter untuk paragraf baru · rumus: $\\frac{1}{2}$, tabel: HTML)') + '</div>';
+    '<label class="f mt" style="margin-top:8px">Judul<input data-p="s:' + u.id + ':judul" value="' + esc(u.st.judul || '') + '"></label>' + mediaBlock('s:' + u.id, u.st) + ta('s:' + u.id + ':teks', 'Teks stimulus', 9, '(tekan Enter untuk paragraf baru · rumus: $\\frac{1}{2}$, tabel: HTML)') + '<div id="jkata" class="row" style="gap:6px;margin-top:6px">' + infoKata_(d.mapel, u) + '</div></div>';
   h += '<div class="v8-quality card top b"><div class="row"><span class="chip" id="v8unitstate">'+esc(v8StateLabel_(d,u.id))+'</span><button class="btn b sm" id="v8validate">Validasi & telaah unit</button><button class="btn o sm" id="v8luar">🌐 Telaah AI luar</button><button class="btn g sm" data-final="1">'+finalTxt+'</button><button class="btn g sm" id="v8report">Tinjau hasil / setujui</button><button class="btn ghost sm" id="v8unitpreview">👁 Pratinjau siswa</button></div><p class="xs mut">Gambar wajib hanya bila ditetapkan dalam kisi-kisi; unggah gambar eksternal pada stimulus. Seluruh unit harus lolos dan disetujui guru.</p></div>';
   u.qs.forEach(function (q) {
     var p = 'q:' + q.id;
@@ -2102,6 +2118,7 @@ function drawUnit(u) {
       r = refOf(path);
       var q0 = (parts[0] !== 's') ? d.soal.filter(function (x) { return x.id === parts[1]; })[0] : null;
       r[0][r[1]] = el.value; v8Invalidate_(u.id); if (q0) q0.cek = false;
+      if (path === 's:' + u.id + ':teks' && $('#jkata')) $('#jkata').innerHTML = infoKata_(d.mapel, u);
       var pv = $('[data-pv="' + path + '"]', ue);
       if (pv) { clearTimeout(timers[path]); timers[path] = setTimeout(function () { tampilPratinjau_(pv, path, el.value); }, 250); }
     };
