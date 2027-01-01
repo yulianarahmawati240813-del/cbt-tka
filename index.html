@@ -971,6 +971,39 @@ function stimTeks(s) {
   tutup();
   return '<div class="rich stim-teks' + (puisi ? ' puisi' : '') + '">' + hasil.innerHTML + '</div>';
 }
+// Matematika: satuan dan operasi ditulis dengan simbol (m², °, cm, ×). Rumus $...$ dan tag HTML tidak disentuh.
+function simbolMtk_(teks) {
+  if (typeof teks !== 'string' || !teks) return teks;
+  return teks.split(/(<\/?[a-zA-Z][^>]*>|\$\$[\s\S]*?\$\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$[^$\n]+\$|data:[^\s"')]+)/).map(function (t, i) {
+    if (i % 2) return t;
+    var P = { kilo: 'k', hekto: 'h', deka: 'da', desi: 'd', senti: 'c', centi: 'c', mili: 'm' };
+    // meter persegi / meter kubik, dengan atau tanpa angka
+    t = t.replace(/\b(kilo|hekto|deka|desi|senti|centi|mili)?meter[ -](persegi(?!\s+panjang)|kubik)\b/gi, function (_, p, j) { return (p ? P[p.toLowerCase()] : '') + 'm' + (j.toLowerCase() === 'kubik' ? '³' : '²'); });
+    t = t.replace(/(\d|\u2026|\.{3}|_{2,})[ \u00a0]*(mm|cm|dm|dam|hm|km|m)\^?([23])(?![\w.,]\d|\w)/g, function (_, n, u, p) { return n + ' ' + u + (p === '2' ? '²' : '³'); });
+    t = t.replace(/\b(mm|cm|dm|dam|hm|km|m)\^([23])(?!\d)/g, function (_, u, p) { return u + (p === '2' ? '²' : '³'); });
+    var A = '(\\d|\\u2026|\\.{3}|_{2,})[ \\u00a0]*';
+    var ganti = function (kata, hasil) { t = t.replace(new RegExp(A + '(?:' + kata + ')(?![A-Za-z-])', 'gi'), function (_, n) { return n + hasil; }); };
+    ganti('derajat [Cc]el[sc]ius', ' °C'); ganti('derajat', '°'); ganti('persen', '%');
+    ['kilo', 'hekto', 'deka', 'desi', 'senti|centi', 'mili', ''].forEach(function (p) { ganti(p ? '(?:' + p + ')meter' : 'meter', ' ' + (p ? P[p.split('|')[0]] : '') + 'm'); });
+    ganti('kilogram', ' kg'); ganti('miligram', ' mg'); ganti('gram', ' g'); ganti('mililiter', ' mL'); ganti('liter', ' L'); ganti('hektare|hektar', ' ha');
+    t = t.replace(/\b(km|m|cm|L) per (jam|menit|detik)\b/g, '$1/$2');
+    t = t.replace(/(\d)[ \u00a0]+rupiah\b/gi, '$1 rupiah').replace(/\b(\d{1,3}(?:\.\d{3})+|\d+) rupiah\b/g, 'Rp$1');
+    t = t.replace(/(\d)\s+[xX*]\s+(?=\d)/g, '$1 × ').replace(/(\d)\s*<=\s*(?=\d)/g, '$1 ≤ ').replace(/(\d)\s*>=\s*(?=\d)/g, '$1 ≥ ');
+    return t;
+  }).join('');
+}
+// Menerapkan simbol pada satu stimulus atau soal, kecuali bagian yang dikunci.
+function simbolUnit_(x) {
+  if (!x || x.terkunci) return x;
+  var L = x.kunciBagian || {};
+  var butir = function (o) { if (o && o.teks) o.teks = simbolMtk_(o.teks); };
+  if (x.teks) x.teks = simbolMtk_(x.teks);
+  if (x.judul) x.judul = simbolMtk_(x.judul);
+  if (x.pertanyaan && !L.pertanyaan) x.pertanyaan = simbolMtk_(x.pertanyaan);
+  if (!L.opsi) { (x.opsi || []).forEach(butir); (x.pernyataan || []).forEach(butir); }
+  if (x.pembahasan && !L.pembahasan) x.pembahasan = simbolMtk_(x.pembahasan);
+  return x;
+}
 /** isi elemen dengan rich text lalu render rumus/gambar */
 function setRich(el, s) { el.innerHTML = rich(s); return R(el); }
 
@@ -1789,6 +1822,11 @@ function rapikanDraft_(d) {
     q.kisi = q.kisi || {};
     if (!d.stimuli.some(function (s) { return s.id === q.stimulusId; })) d.stimuli.push({ id: q.stimulusId, judul: '', teks: '', gambar: '', promptGambar: '' });
   });
+  // Matematika: tulisan satuan menjadi simbol. Unit yang sudah divalidasi atau dikunci dibiarkan.
+  if (d.mapel === 'mtk') {
+    d.stimuli.forEach(function (x) { if (!(d.mutu && d.mutu[x.id])) simbolUnit_(x); });
+    d.soal.forEach(function (q) { if (!(d.mutu && d.mutu[q.stimulusId])) simbolUnit_(q); });
+  }
   // Matematika: gambar milik soal tunggal diletakkan di stimulus (di bawah judul). Unit final atau terkunci dibiarkan.
   if (d.mapel === 'mtk') d.stimuli.forEach(function (st) {
     var qs = d.soal.filter(function (q) { return q.stimulusId === st.id; }), q = qs[0];
@@ -3511,6 +3549,11 @@ function startExam(v) {
   P.v = v; P.jw = v.jawaban || {}; P.ragu = v.ragu || {}; P.vio = v.vio || 0; P.maxPel = v.maxPel || P.sesi.maxPel; P.sisa = v.sisa; P.t0 = Date.now(); P.cur = 0; P.dirty = true; P.done = false; P.lock = false; P.fsWas = false;
   try { var b = JSON.parse(localStorage.getItem(bkKey()) || 'null'); if (b && b.jw) { Object.keys(b.jw).forEach(function (k) { if (P.jw[k] == null) P.jw[k] = b.jw[k]; }); Object.keys(b.ragu || {}).forEach(function (k) { if (P.ragu[k] == null) P.ragu[k] = b.ragu[k]; }); } } catch (e) {}
   v.media.forEach(function (r) { getMedia(r); });
+  // Paket Matematika yang sudah terbit: satuan tampil sebagai simbol (jawaban tidak terpengaruh).
+  if ((P.sesi || {}).mapel === 'mtk') {
+    var ubah = function (x) { if (!x) return; ['teks', 'pertanyaan'].forEach(function (k) { if (x[k]) x[k] = simbolMtk_(x[k]); }); (x.opsi || []).concat(x.pernyataan || []).forEach(function (o) { if (o.teks) o.teks = simbolMtk_(o.teks); }); };
+    v.soal.forEach(ubah); Object.keys(v.stimuli || {}).forEach(function (k) { ubah(v.stimuli[k]); });
+  }
   var logo = P.sekolah && P.sekolah.logoData ? '<img src="' + P.sekolah.logoData + '" alt="">' : '🏫';
   app('<div class="ex" id="ex">' + wmHtml_() +
     '<div class="exh"><div class="lg">' + logo + '</div><div class="ti">' + mapelNama(P.sesi.mapel) + '<small>Halo, ' + esc(P.peserta.nama) + ' 👋 Semangat mengerjakan!</small></div><div class="grow"></div>' +
