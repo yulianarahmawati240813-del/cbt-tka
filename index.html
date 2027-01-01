@@ -3093,7 +3093,7 @@ function pasangPerbaikan_(u, r) {
   return ubah;
 }
 // Perbaiki, periksa apakah rekomendasi terlaksana, lalu ulangi satu kali untuk yang belum.
-async function perbaikiAI_(pl, kabar) {
+async function perbaikiAI_(pl, kabar, tanpaPeriksa) {
   var salin = function (x) { return JSON.parse(JSON.stringify(x)); };
   var sebelum = salin({ stimulus: pl.stimulus, soal: pl.soal });
   var panggil = async function (p) {
@@ -3118,6 +3118,8 @@ async function perbaikiAI_(pl, kabar) {
     return c.belum.map(function (b) { var r = pl.rekomendasi.filter(function (x) { return x.id === b.id; })[0]; return { rek: r, alasan: b.alasan }; }).filter(function (x) { return x.rek; });
   };
   gabung(await panggil(pl));
+  // Dari jendela Cek kunci, hasilnya diperiksa lewat Cek dengan AI, jadi tidak perlu diperiksa dua kali.
+  if (tanpaPeriksa) return hasil;
   try {
     kabar('Memeriksa apakah semua rekomendasi sudah dikerjakan...');
     var belum = await periksa();
@@ -3132,11 +3134,11 @@ async function perbaikiAI_(pl, kabar) {
   } catch (e) {}
   return hasil;
 }
-function perbaikiDenganLayar_(pl, pesan) {
+function perbaikiDenganLayar_(pl, pesan, tanpaPeriksa) {
   var us = S.draft ? unitsOf(S.draft).filter(function (x) { return x.id === (pl.stimulus || {}).id; })[0] : null;
   if (us && unitFinal_(S.draft, us)) { toast(PESAN_FINAL_, 'er'); return Promise.reject(new Error(PESAN_FINAL_)); }
   loading(true, pesan);
-  return perbaikiAI_(pl, function (t) { loading(true, t); }).then(function (r) { loading(false); return r; }, function (e) { loading(false); toast(e.message, 'er'); throw e; });
+  return perbaikiAI_(pl, function (t) { loading(true, t); }, tanpaPeriksa).then(function (r) { loading(false); return r; }, function (e) { loading(false); toast(e.message, 'er'); throw e; });
 }
 function terapkanUnit(u, r) {
   S.draft.u = u.id;
@@ -3371,7 +3373,7 @@ function cekKunciModal_(d, opsi) {
         bukaKunci(no);
         var b = bahan(no, daftar[i].pesan);
         loading(true, 'AI memperbaiki soal no. ' + no + ' (' + (i + 1) + ' dari ' + daftar.length + ')...');
-        var r = await perbaikiAI_(b.pl, function (t) { loading(true, t); });
+        var r = await perbaikiAI_(b.pl, function (t) { loading(true, t); }, true);
         loading(false); terpasang(b.u, r, true); beres.push(no);
       } catch (e) {
         loading(false); gagal.push('no. ' + no + ' (' + e.message + ')');
@@ -3409,7 +3411,7 @@ function cekKunciModal_(d, opsi) {
   }
   function perbaikiApp(no) {
     var b = bahan(no);
-    perbaikiDenganLayar_(b.pl, 'AI memperbaiki soal no. ' + no + '...').then(function (r) { terpasang(b.u, r); }).catch(function () {});
+    perbaikiDenganLayar_(b.pl, 'AI memperbaiki soal no. ' + no + '...', true).then(function (r) { terpasang(b.u, r); }).catch(function () {});
   }
   function salinPrompt(no) {
     var b = bahan(no); b.pl.jenis = 'perbaikan'; b.pl.judul = 'Kunci soal no. ' + no;
