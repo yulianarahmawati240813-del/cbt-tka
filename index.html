@@ -642,6 +642,13 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 function deep(o) { return JSON.parse(JSON.stringify(o)); }
 function rid() { return Math.random().toString(36).substr(2, 8); }
 var BULAN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+// Waktu rilis paket selalu ditampilkan dalam WIB.
+function fmtRilis(s) {
+  var d = new Date(s); if (!s || isNaN(d.getTime())) return '';
+  var x = new Date(d.getTime() + 7 * 3600000), dua = function (n) { return ('0' + n).slice(-2); };
+  return x.getUTCDate() + ' ' + BULAN[x.getUTCMonth()] + ' ' + x.getUTCFullYear() + ', ' + dua(x.getUTCHours()) + '.' + dua(x.getUTCMinutes()) + ' WIB';
+}
+function infoRilis_(s) { return s ? '<div class="xs mut">🕒 Dirilis ' + fmtRilis(s) + '</div>' : ''; }
 function fmtTgl(s) {
   if (!s) return '';
   var m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -1119,7 +1126,7 @@ function boot() {
   if (BOOT.cert) { renderCert(BOOT.cert); return; }
   if (S.token) {
     loading(true, 'Memeriksa sesi...');
-    api('me').then(function (d) { loading(false); S.guru = d.guru; S.hasKey = d.hasKey; renderGuru('beranda'); })
+    api('me').then(function (d) { loading(false); S.guru = d.guru; S.hasKey = d.hasKey; S.gambarAI = d.gambarAI; renderGuru('beranda'); })
       .catch(function () { loading(false); S.token = ''; try { sessionStorage.removeItem('tka_t'); } catch (e) {} renderLanding(); });
   } else renderLanding();
 }
@@ -1191,7 +1198,7 @@ function renderGuruAuth(mode) {
     if (reg) { p.nama = $('#rn').value; p.sekolah = $('#rs').value; p.kodeAkses = $('#rk').value; p.kodeDaftar = $('#rd').value; }
     call(reg ? 'guruRegister' : 'guruLogin', p, reg ? 'Mendaftarkan...' : 'Masuk...').then(function (d) {
       S.token = d.token; S.guru = d.guru; try { sessionStorage.setItem('tka_t', d.token); } catch (e) {}
-      api('me').then(function (m) { S.hasKey = m.hasKey; }).catch(function () {});
+      api('me').then(function (m) { S.hasKey = m.hasKey; S.gambarAI = m.gambarAI; }).catch(function () {});
       renderGuru('beranda');
       if (d.sekolahBaru) modal('<h3>🎉 Sekolah terdaftar</h3><p>Bagikan <b>Kode Akses Sekolah</b> ini kepada rekan guru di sekolah Anda agar bisa bergabung dan memakai data siswa yang sama:</p><div class="c"><span class="token" style="font-size:1.8rem">' + esc(d.kodeAkses) + '</span></div><p class="sm mut">Kode ini juga selalu tampil di menu Identitas Sekolah.</p><div class="r"><button class="btn" onclick="this.closest(\'.ov\').remove()">Mengerti</button></div>');
     }).catch(function () {});
@@ -1254,7 +1261,7 @@ function renderGuru(view, arg) {
 function segarkanApp() {
   MEMO = {}; MEDIA = {}; S.cache = {};
   call('me', {}, 'Menyegarkan...').then(function (d) {
-    S.guru = d.guru; S.hasKey = d.hasKey; renderGuru(S.view || 'beranda'); toast('Sudah disegarkan.');
+    S.guru = d.guru; S.hasKey = d.hasKey; S.gambarAI = d.gambarAI; renderGuru(S.view || 'beranda'); toast('Sudah disegarkan.');
   }).catch(function () {});
 }
 function stopTimers() { if (S.timer) { clearInterval(S.timer); S.timer = null; } }
@@ -1272,7 +1279,7 @@ VIEWS.beranda = function () {
     '<div class="mm">' + mas('boy') + mas('girl') + '</div></div><div id="stat" class="grid3 mb"></div><div id="wmBox"></div><div id="steps"></div>');
   kartuWm_();
   api('dashboard').then(function (d) {
-    S.hasKey = d.aiSiap;
+    S.hasKey = d.aiSiap; S.gambarAI = d.gambarAI;
     $('#stat').innerHTML = '<div class="stat s1"><div class="e">🗂️</div><div class="n">' + d.paket + '</div><div class="l">Paket terbit (' + d.paketTotal + ' tersimpan)</div></div>' +
       '<div class="stat s2"><div class="e">🧒</div><div class="n">' + d.siswa + '</div><div class="l">Siswa di sekolah ini</div></div>' +
       '<div class="stat s3"><div class="e">🚀</div><div class="n">' + d.sesi + '</div><div class="l">Sesi tryout (' + d.aktif + ' aktif)</div></div>' +
@@ -1896,7 +1903,7 @@ function terapkanTampilanKunci_(u, ue) {
   if (u.st.terkunci) { mati('[data-p^="s:' + u.id + ':"]'); mati('[data-up="s:' + u.id + '"],[data-rm="s:' + u.id + '"],[data-pg="s:' + u.id + '"]'); }
   u.qs.forEach(function (q) {
     var L = q.kunciBagian || {}, id = q.id;
-    if (L.pertanyaan) mati('[data-p="q:' + id + ':pertanyaan"],[data-p="q:' + id + ':promptGambar"],[data-up="q:' + id + '"],[data-rm="q:' + id + '"],[data-pg="q:' + id + '"]');
+    if (L.pertanyaan) mati('[data-p="q:' + id + ':pertanyaan"],[data-p="q:' + id + ':promptGambar"],[data-up="q:' + id + '"],[data-gd="q:' + id + '"],[data-gi="q:' + id + '"],[data-rm="q:' + id + '"],[data-pg="q:' + id + '"]');
     if (L.opsi || (L.kunci && q.tipe === 'KATEGORI')) mati('[data-p^="qo:' + id + ':"],[data-p^="qp:' + id + ':"],[data-up^="qo:' + id + ':"],[data-rm^="qo:' + id + ':"],[data-up^="qp:' + id + ':"],[data-rm^="qp:' + id + ':"],[data-pgo="' + id + '"],[data-delopt^="' + id + ':"],[data-addopt="' + id + '"],[data-ap="' + id + '"],[data-dp="' + id + '"]');
     if (L.kunci) { mati('[data-kn^="' + id + ':"],[data-kk^="' + id + ':"]'); q.tipe !== 'KATEGORI' && (q.opsi || []).forEach(function (o, i) { if ([].concat(q.kunci || []).indexOf(o.k) >= 0) mati('[data-p="qo:' + id + ':' + i + ':teks"]'); }); }
     if (L.opsi || L.kunci) mati('[data-ak="' + id + '"]');
@@ -1924,7 +1931,7 @@ function hapusOpsiLebih_(q, index) {
 // Gambar pada satu opsi atau pernyataan: unggah, atau buat di AI luar dari prompt.
 function mediaPilihan_(path, obj) {
   return (obj.gambar ? figure({ gambar: obj.gambar }) : '') +
-    '<div class="row" style="margin-top:4px;gap:6px"><button class="btn sm ghost" data-up="' + path + '">🖼️ ' + (obj.gambar ? 'Ganti gambar' : 'Unggah gambar') + '</button>' + (obj.gambar ? '<button class="btn sm r" data-rm="' + path + '">Hapus gambar</button>' : '') + (obj.promptGambar && !obj.gambar ? '<span class="chip y">gambar belum diunggah</span>' : '') + '</div>' +
+    '<div class="row" style="margin-top:4px;gap:6px"><button class="btn sm ghost" data-up="' + path + '">🖼️ ' + (obj.gambar ? 'Ganti gambar' : 'Unggah gambar') + '</button>' + (obj.gambar ? '<button class="btn sm r" data-rm="' + path + '">Hapus gambar</button>' : '') + (obj.promptGambar && !obj.gambar ? '<span class="chip y">gambar belum diunggah</span>' : '') + tombolGambar_(path) + '</div>' +
     '<details style="margin-top:4px"' + (obj.promptGambar && !obj.gambar ? ' open' : '') + '><summary class="xs b" style="cursor:pointer">🎨 Prompt gambar untuk AI luar</summary><textarea data-p="' + path + ':promptGambar" rows="3" placeholder="Jelaskan isi gambar pilihan ini">' + esc(obj.promptGambar || '') + '</textarea><div class="row" style="gap:6px;margin-top:4px"><button class="btn sm y" data-cp="' + path + ':promptGambar">📋 Salin prompt</button><a class="btn sm ghost" href="https://gemini.google.com/app" target="_blank">Gemini</a><a class="btn sm ghost" href="https://chatgpt.com/" target="_blank">ChatGPT</a></div></details>';
 }
 function toolPilihan_(q) {
@@ -1934,11 +1941,59 @@ function opsiBergambarKlien_(r) {
   var t = String((r || {})['Indikator Soal'] || '') + ' . ' + String((r || {})['Fokus Pengukuran'] || '');
   return /(pilihan|opsi|pernyataan)[^.]{0,40}(berupa |ber)gambar|(memilih|menunjukkan)[^.]{0,70}(gambar|diagram|piktogram|bagan|tampak|penyajian|representasi visual)|menentukan tampak|bangun datar dari gambar/i.test(t);
 }
+/* ---------------- GAMBAR OTOMATIS ---------------- */
+function tombolGambar_(path) {
+  var mtk = S.draft && S.draft.mapel === 'mtk';
+  return (mtk ? '<button class="btn sm g" data-gd="' + path + '">📐 Gambar otomatis</button>' : '') +
+    (S.gambarAI ? '<button class="btn sm y" data-gi="' + path + '">🎨 Ilustrasi Gemini</button>' : '');
+}
+// Ubah hasil (SVG atau gambar base64) menjadi berkas kecil siap unggah.
+function rasterGambar_(sumber, max, tipe) {
+  return new Promise(function (res, rej) {
+    var img = new Image();
+    img.onerror = function () { rej(new Error('Gambar tidak dapat ditampilkan. Coba buat ulang.')); };
+    img.onload = function () {
+      var k = Math.min(1, max / Math.max(img.width, img.height));
+      var cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+      var url = cv.toDataURL(tipe, 0.88);
+      res({ mime: tipe, b64: url.split(',')[1], dataUrl: url });
+    };
+    img.src = sumber;
+  });
+}
+function buatGambar_(jenis, path, u, d) {
+  var data = jenis === 'data', id = path.split(':')[1];
+  var r = refOf(path + ':gambar'), obj = r[0];
+  var soal = path.indexOf('s:') === 0 ? u.qs : u.qs.filter(function (q) { return q.id === id; });
+  var deskripsi = String(obj.promptGambar || obj.teks || '');
+  var pl = data ? { mapel: d.mapel, stimulus: u.st, soal: soal, deskripsi: deskripsi } : { deskripsi: obj.promptGambar || '' };
+  var mulai = function () {
+    call(data ? 'gambarData' : 'gambarIlustrasi', pl, data ? 'Menyiapkan data gambar...' : 'Gemini membuat ilustrasi (berbayar)...', { retry: 0 }).then(function (h) {
+      var sumber = data ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(h.svg) : 'data:' + h.mime + ';base64,' + h.b64;
+      return rasterGambar_(sumber, path.indexOf('qo:') === 0 || path.indexOf('qp:') === 0 ? 500 : 900, data ? 'image/png' : 'image/jpeg').then(function (c) {
+        var m = modal('<h3>Periksa gambar</h3><img src="' + c.dataUrl + '" alt="pratinjau" style="max-width:100%;max-height:55vh;display:block;margin:0 auto;border:1px solid #ddd">' +
+          '<p class="sm">' + esc(data ? h.ringkas : 'Ilustrasi ke-' + h.terpakai + ' dari batas ' + h.batas + ' hari ini.') + '</p>' +
+          '<p class="xs mut">Cocokkan dengan soal dan kunci. Pastikan gambar tidak membocorkan jawaban.</p>' +
+          '<div class="row" style="gap:8px"><button class="btn g" id="gbPakai">✅ Pakai</button><button class="btn y" id="gbUlang">🔄 Buat ulang</button><button class="btn ghost" id="gbBatal">Batal</button></div>', { static: true });
+        $('#gbBatal', m.el).onclick = m.close;
+        $('#gbUlang', m.el).onclick = function () { m.close(); mulai(); };
+        $('#gbPakai', m.el).onclick = function () {
+          m.close();
+          call('mediaUpload', { name: data ? 'otomatis.png' : 'ilustrasi.jpg', mime: c.mime, b64: c.b64 }, 'Menyimpan gambar...').then(function (up) {
+            MEDIA[up.ref] = Promise.resolve(c.dataUrl); obj.gambar = up.ref; v8Invalidate_(u.id); editorSoal();
+          }).catch(function () {});
+        };
+      });
+    }).catch(function (e) { if (e && /ditampilkan/.test(e.message)) toast(e.message, 'er'); });
+  };
+  mulai();
+}
 function mediaBlock(path, obj) {
   var d=S.draft, row=null, group=null, primary=path.indexOf('s:')===0;
   if(d){var id=path.split(':')[1];group=primary?d.soal.filter(function(q){return q.stimulusId===id;}):d.soal.filter(function(q){return q.id===id;});row=group[0]&&group[0].kisi;}
   if(row&&row['ID Matriks']&&(!primary||row['Stimulus Wajib']!=='Gambar')&&!obj.gambar&&!obj.promptGambar)return primary?'<p class="xs mut">Stimulus non-gambar sesuai indikator.</p>':'';
-  return '<div class="row" style="margin-top:8px"><button class="btn sm b" data-up="' + path + '">🖼️ ' + (obj.gambar ? 'Ganti gambar' : 'Tambah gambar') + '</button>' + (obj.gambar ? '<button class="btn sm r" data-rm="' + path + '">Hapus gambar</button>' : '') + '</div>' + (obj.gambar ? figure({ gambar: obj.gambar }) : '') +
+  return '<div class="row" style="margin-top:8px"><button class="btn sm b" data-up="' + path + '">🖼️ ' + (obj.gambar ? 'Ganti gambar' : 'Tambah gambar') + '</button>' + (obj.gambar ? '<button class="btn sm r" data-rm="' + path + '">Hapus gambar</button>' : '') + tombolGambar_(path) + '</div>' + (obj.gambar ? figure({ gambar: obj.gambar }) : '') +
     '<details style="margin-top:6px"' + (obj.promptGambar ? ' open' : '') + '><summary class="b sm" style="cursor:pointer">🎨 Prompt gambar untuk generator luar' + (obj.promptGambar ? ' <span class="chip y">Prompt tersedia</span>' : '') + '</summary>' +
     '<div class="promptbox"><b>Prompt untuk generator gambar</b> <span class="mut xs">(lengkapi data visual sesuai soal dan opsi, salin ke AI luar, periksa gambar agar tidak membocorkan kunci, lalu unggah)</span><textarea data-p="' + path + ':promptGambar" rows="5" style="margin-top:6px">' + esc(obj.promptGambar || '') + '</textarea><div class="row" style="margin-top:6px"><button class="btn sm y" data-cp="' + path + ':promptGambar">📋 Salin prompt</button><button class="btn sm b" data-pg="' + path + '">✨ Susun prompt dari soal (AI)</button><a class="btn sm ghost" href="https://gemini.google.com/app" target="_blank">Gemini</a><a class="btn sm ghost" href="https://chatgpt.com/" target="_blank">ChatGPT</a><a class="btn sm ghost" href="https://www.canva.com/ai-image-generator/" target="_blank">Canva</a></div></div>' +
     '</details>';
@@ -1994,7 +2049,7 @@ function editorSoalInti_() {
   V(pageHead('✍️', 'Editor Soal', mapelIkon(d.mapel) + ' ' + mapelNama(d.mapel) + ' · ' + d.soal.length + ' butir. Periksa setiap bagian, perbaiki, lalu simpan. (Versi ' + VERSI_LAYAR + ')') +
     '<div class="card top mb"><div class="row"><label class="f grow" style="min-width:240px">Nama paket soal<input id="pn" value="' + esc(d.nama) + '" placeholder="Nama paket soal"' + (d.kisiJudul ? ' readonly' : '') + '>' + (d.kisiJudul ? '<span class="xs mut">Nama otomatis, kodenya sama dengan kisi-kisi: ' + esc(kodeKisi_(d.kisiId)) + '</span>' : '') + '</label>' +
     '<button class="btn" id="sd">💾 Simpan draft</button><button class="btn g" id="st">✅ Simpan dan terbitkan</button> <button class="btn b" id="skm">🔁 Cek soal kembar</button> ' + (d.mapel === 'bindo' ? '<button class="btn b" id="spj">📏 Lengkapi bacaan pendek</button> ' : '') + '<button class="btn b" id="spl">🧠 Pelajaran AI</button><button class="btn o" id="sk">🔍 Periksa kendala terbit</button><button class="btn b" id="v8preview">👁 Pratinjau siswa</button><button class="btn b" id="v8all">Validasi semua unit</button><button class="btn g" id="pbs">🔧 Perbaiki semua sesuai catatan</button><button class="btn o" id="ckb">🔑 Cek kunci</button><button class="btn b" id="pc">🖨️ Cetak/unduh</button><button class="btn ghost" id="rh">📚 Riwayat prompt</button><button class="btn ghost" id="tu">Tutup</button></div>' +
-    '<div class="xs mut mt" style="margin-top:8px">Draft bersama dapat ditinjau dan disalin guru. Paket terbit V8 harus lulus semua tahap dan disetujui guru. ' + (d.status === 'Siap' ? '<span class="chip g">Terbit</span>' : '<span class="chip y">Draft</span>') + ' <span class="chip b" id="v8cnt"></span></div><label class="f mt">Akses draft<select id="v8akses"><option value="Bersama"'+(d.akses!=='Pribadi'?' selected':'')+'>Bersama (bank soal)</option><option value="Pribadi"'+(d.akses==='Pribadi'?' selected':'')+'>Pribadi (hanya pemilik)</option></select></label>' +
+    '<div class="xs mut mt" style="margin-top:8px">Draft bersama dapat ditinjau dan disalin guru. Paket terbit V8 harus lulus semua tahap dan disetujui guru. ' + (d.status === 'Siap' && d.dirilis ? '<b>🕒 Dirilis ' + fmtRilis(d.dirilis) + '.</b> ' : '') + (d.status === 'Siap' ? '<span class="chip g">Terbit</span>' : '<span class="chip y">Draft</span>') + ' <span class="chip b" id="v8cnt"></span></div><label class="f mt">Akses draft<select id="v8akses"><option value="Bersama"'+(d.akses!=='Pribadi'?' selected':'')+'>Bersama (bank soal)</option><option value="Pribadi"'+(d.akses==='Pribadi'?' selected':'')+'>Pribadi (hanya pemilik)</option></select></label>' +
     '<div class="card mt" id="psebar" style="margin-top:12px">' + sebaranHtml_(sebaranSoal_(d.soal)) + '</div>' +
     '<div class="card mt" id="pind" style="margin-top:12px"></div>' +
     '<details class="card top y" style="margin-top:12px"><summary style="font-weight:900;cursor:pointer">📚 Rangkuman materi belajar mandiri</summary><p class="sm mut">Buat rangkuman dengan AI di aplikasi atau AI luar. Hasil akan tampil di bawah, dapat diperiksa dan diedit manual sebelum disimpan ke paket. Rangkuman berisi materi, rumus, latihan baru, pembahasan, dan kunci jawaban latihan. Latihan tidak menyalin soal paket.</p><div class="row"><button class="btn g sm" id="ra">✨ Generate dengan AI aplikasi</button><button class="btn o sm" id="rp">🌐 Salin prompt AI luar</button><button class="btn b sm" id="rs">💾 Simpan rangkuman</button><button class="btn b sm" id="rdl">⬇️ Unduh PDF</button><button class="btn ghost sm" id="rpdf">📄 Cetak</button></div><label class="f" style="margin-top:9px">Rujukan buku ajar (opsional): tempel judul buku, bab, dan ringkasan materi dari buku yang dipakai di kelas<textarea id="rbuku" rows="3">' + esc(d.rujukan || '') + '</textarea></label><div id="ranalisis" style="margin-top:9px"></div><div id="rbocor" style="margin-top:9px"></div><label class="f" style="margin-top:9px">Editor rangkuman (guru dapat mengubah hasil AI)<textarea id="rt" rows="12" placeholder="Generate melalui AI atau tempel rangkuman AI luar di sini...">' + esc(d.rangkuman || '') + '</textarea></label><div class="study-summary" id="rprev" style="margin-top:10px"><div class="b">Pratinjau rangkuman untuk murid</div><div class="rangkuman" id="rprevBody"></div></div></details></div>' +
@@ -2056,7 +2111,7 @@ function editorSoalInti_() {
       pre(status).then(function (ok) {
         if (!ok) return;
         call('paketSave', { paketId: d.paketId, nama: d.nama, mapel: d.mapel, kisiId: d.kisiId, stimuli: d.stimuli, soal: d.soal, rangkuman: d.rangkuman || '', status: status, mutu:d.mutu||{}, akses:d.akses||'Bersama', asalPaket:d.asalPaket||'' }, 'Menyimpan paket...').then(function (r) {
-        d.paketId = r.paketId; kumpulHapus_(d.kisiId); d.status = r.status; d.akses=r.akses||d.akses; d.mutuV8=r.mutuV8||''; d.nama = r.nama || d.nama; if (S.kisi && S.kisi.id === d.kisiId) S.kisi.edit = false; toast(status === 'Siap' ? 'Paket diterbitkan dan siap dipakai.' : 'Draft tersimpan.'); editorSoal();
+        d.paketId = r.paketId; kumpulHapus_(d.kisiId); d.status = r.status; d.dirilis = r.dirilis; d.akses=r.akses||d.akses; d.mutuV8=r.mutuV8||''; d.nama = r.nama || d.nama; if (S.kisi && S.kisi.id === d.kisiId) S.kisi.edit = false; toast(status === 'Siap' ? 'Paket diterbitkan dan siap dipakai.' : 'Draft tersimpan.'); editorSoal();
         }).catch(function (e) {
           // Tunjukkan letak masalahnya; bila pemeriksaan tidak tersedia, pakai jendela cek kunci seperti semula.
           periksaKendala_(d, { pesan: e.message }).catch(function () { loading(false); if (e.code === 'CEK_KUNCI') cekKunciModal_(d, { buka: bukaNomor_ }); });
@@ -2162,6 +2217,8 @@ function drawUnit(u) {
       pilihGambar(path.indexOf('qo:') === 0 || path.indexOf('qp:') === 0 ? 500 : 900).then(function (ref) { if (!ref) return; var r = refOf(path + ':gambar'); r[0][r[1]] = ref; v8Invalidate_(u.id); editorSoal(); });
     };
   });
+  $$('[data-gd]', ue).forEach(function (b) { b.onclick = function () { buatGambar_('data', b.getAttribute('data-gd'), u, d); }; });
+  $$('[data-gi]', ue).forEach(function (b) { b.onclick = function () { buatGambar_('ilustrasi', b.getAttribute('data-gi'), u, d); }; });
   $$('[data-rm]', ue).forEach(function (b) { b.onclick = function () { var r = refOf(b.getAttribute('data-rm') + ':gambar'); r[0][r[1]] = ''; v8Invalidate_(u.id); editorSoal(); }; });
   $$('[data-cp]', ue).forEach(function (b) { b.onclick = function () { var r = refOf(b.getAttribute('data-cp')); var tx = r[0][r[1]] || ''; if (!String(tx).trim()) { toast('Isi dulu prompt gambar yang sesuai dengan soal dan opsi.', 'er'); return; } copyText(promptGambarSiap_(tx)); }; });
   $$('[data-pg]', ue).forEach(function(b){ b.onclick=function(){
@@ -2242,7 +2299,7 @@ VIEWS.bank = function () {
   function draw() {
     var find = $('#bs').value.trim().toLowerCase(), l = data.filter(function(k){return !find || [k.nama,k.namaAsli,k.kisiId,k.guru,k.id].join(' ').toLowerCase().indexOf(find)>=0;});
     $('#bl').innerHTML = l.length ? '<div class="tw"><table class="t"><thead><tr><th>Nama paket / kisi-kisi</th><th>Mapel</th><th>Butir</th><th>Penyusun</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>' + l.map(function (k) {
-      return '<tr><td><b>' + esc(k.nama) + '</b><div class="xs mut">Paket: ' + esc(k.id) + '</div><div class="xs mut">' + (k.kisiJudul ? 'Kisi: ' + esc(k.kisiId) : 'Kisi-kisi acuan belum tersedia') + '</div>' + (k.namaAsli && k.namaAsli !== k.nama ? '<div class="xs mut">Nama lama: ' + esc(k.namaAsli) + '</div>' : '') + '</td><td>' + mapelIkon(k.mapel) + ' ' + mapelNama(k.mapel) + '</td><td>' + k.jumlah + '</td><td>' + esc(k.guru) + (k.milik ? ' <span class="chip g">saya</span>' : '') + '</td><td>' + (k.mutuV8 ? '<span class="chip g">Terbit V8</span>' : k.status==='Siap' ? '<span class="chip y">Terbit lama · belum V8</span>' : '<span class="chip y">Draft</span>') + (k.akses==='Pribadi'?' <span class="chip">Pribadi</span>':'') + '</td><td><div class="bank-actions">' +
+      return '<tr><td><b>' + esc(k.nama) + '</b><div class="xs mut">Paket: ' + esc(k.id) + '</div><div class="xs mut">' + (k.kisiJudul ? 'Kisi: ' + esc(k.kisiId) : 'Kisi-kisi acuan belum tersedia') + '</div>' + (k.namaAsli && k.namaAsli !== k.nama ? '<div class="xs mut">Nama lama: ' + esc(k.namaAsli) + '</div>' : '') + '</td><td>' + mapelIkon(k.mapel) + ' ' + mapelNama(k.mapel) + '</td><td>' + k.jumlah + '</td><td>' + esc(k.guru) + (k.milik ? ' <span class="chip g">saya</span>' : '') + '</td><td>' + (k.mutuV8 ? '<span class="chip g">Terbit V8</span>' : k.status==='Siap' ? '<span class="chip y">Terbit lama · belum V8</span>' : '<span class="chip y">Draft</span>') + (k.akses==='Pribadi'?' <span class="chip">Pribadi</span>':'') + infoRilis_(k.dirilis) + '</td><td><div class="bank-actions">' +
         (k.edit ? '<button class="btn sm" data-ed="' + k.id + '">✏️ Edit</button>' : '') + '<button class="btn sm b" data-pr="' + k.id + '">⬇️ Unduh / tinjau</button><button class="btn sm ghost" data-bk8="'+k.id+'">Cadangan JSON</button>' + (k.kisiJudul ? '<button class="btn sm ghost" data-ki="' + k.kisiId + '">Kisi-kisi</button>' : '') + '<button class="btn sm ghost" data-dp="' + k.id + '">⎘ Salin &amp; edit</button>' + (k.edit ? '<button class="btn sm r" data-dl="' + k.id + '">🗑️</button>' : '') + '</div></td></tr>';
     }).join('') + '</tbody></table></div>' : '<div class="mut c" style="padding:30px">Tidak ada paket soal yang cocok.</div>';
     $$('[data-ed]').forEach(function (b) { b.onclick = function () { call('paketGet', { id: b.getAttribute('data-ed') }).then(function (p) { if (!p.edit) { toast('Paket sudah digunakan atau bukan milik Anda. Gunakan Salin & edit.', 'er'); return; } p.u = ((p.stimuli || [])[0] || {}).id; S.draft = p; renderGuru('soal'); }); }; });
@@ -2501,7 +2558,7 @@ function formSesi() {
   var pakets = [], siswa = [], sel = {};
   function loadP() {
     api('paketList', { mapel: $('#sm').value, siap: true }).then(function (l) {
-      pakets = l; $('#sp').innerHTML = l.length ? l.map(function (p) { return '<option value="' + p.id + '">' + esc(p.nama) + ' (' + p.jumlah + ' soal, ' + esc(p.guru) + ')</option>'; }).join('') : '<option value="">Belum ada paket terbit</option>';
+      pakets = l; $('#sp').innerHTML = l.length ? l.map(function (p) { return '<option value="' + p.id + '">' + esc(p.nama) + ' (' + p.jumlah + ' soal, ' + esc(p.guru) + (p.dirilis ? ', dirilis ' + fmtRilis(p.dirilis) : '') + ')</option>'; }).join('') : '<option value="">Belum ada paket terbit</option>';
       var p0 = l[0]; if (p0 && !$('#sj').value) $('#sj').value = p0.nama;
     });
   }
@@ -2851,6 +2908,13 @@ VIEWS.pengaturan = function () {
   call('pengaturanGet').then(function (p) {
     $('#pg').innerHTML = '<div class="grid2 mb"><div class="card top"><h3>🤖 Gemini API</h3><label class="f">API Key ' + (p.hasKey ? '<span class="chip g">sudah tersimpan</span>' : '<span class="chip r">belum diisi</span>') + '<input id="pk" type="password" placeholder="' + (p.hasKey ? 'Biarkan kosong agar tidak berubah' : 'AIza...') + '" autocomplete="off"></label><label class="f" style="margin-top:10px">Model<input id="pm" value="' + esc(p.model) + '"></label><p class="xs mut">Buat API Key di <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener">Google AI Studio</a>. Kuota mengikuti proyek API, bukan akun pembuka aplikasi. Google AI Pro (Gemini web) tidak otomatis menambah kuota API; klaim kredit Cloud jika memenuhi syarat melalui <a href="https://me.developers.google.com/benefits" target="_blank" rel="noopener">Google Developer Program</a>. Untuk kuota API berbayar, cek penagihan proyek dan batas biaya di AI Studio/Cloud Console. Model bawaan <b>gemini-flash-latest</b> mengikuti model Flash terbaru; gunakan model yang tersedia pada proyek Anda.</p><div class="row"><button class="btn g" id="ps">💾 Simpan</button><button class="btn b" id="pt">🧪 Uji koneksi AI</button></div></div>' +
       '<div class="card top o"><h3>🔐 Pendaftaran guru</h3><label class="f">Kode pendaftaran guru<input id="pd" value="' + esc(p.kodeDaftar) + '" placeholder="kosong = siapa saja bisa mendaftar"></label><p class="xs mut">Bagikan kode ini hanya kepada guru kelas 6 se-Kecamatan Wonosalam.</p><button class="btn g" id="pds">💾 Simpan kode</button><hr style="border:0;border-top:2px dashed var(--line);margin:14px 0"><div class="xs mut">Database: Supabase (PostgreSQL)</div></div></div><div class="card"><h3>👥 Daftar guru</h3><div id="gl">Memuat...</div></div>';
+    var kartu = document.createElement('div'); kartu.className = 'card top mb';
+    kartu.innerHTML = '<h3>🎨 Gambar otomatis</h3><p class="sm">Diagram, bangun datar, jam, timbangan, gelas ukur, penggaris, dan susunan kubus digambar aplikasi dari data soal (gratis, selalu tersedia untuk Matematika).</p>' +
+      '<label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="gbOn" style="width:auto"' + (p.gambarAI ? ' checked' : '') + (p.utama ? '' : ' disabled') + '> Nyalakan Ilustrasi Gemini (berbayar, perlu billing pada API key)</label>' +
+      '<label class="f" style="margin-top:8px">Batas ilustrasi per hari (seluruh guru)<input id="gbMax" type="number" min="1" max="500" value="' + p.gambarBatas + '"' + (p.utama ? '' : ' disabled') + '></label>' +
+      '<p class="xs mut">Terpakai hari ini: ' + p.gambarTerpakai + '. ' + (p.utama ? 'Biaya ditagih Google ke pemilik API key.' : 'Hanya admin utama yang dapat mengubah.') + '</p>' + (p.utama ? '<button class="btn g" id="gbSimpan">💾 Simpan</button>' : '');
+    $('#pg').appendChild(kartu);
+    if (p.utama) $('#gbSimpan').onclick = function () { call('pengaturanSave', { gambarAI: $('#gbOn').checked, gambarBatas: Number($('#gbMax').value) }).then(function () { S.gambarAI = $('#gbOn').checked; toast('Pengaturan gambar tersimpan.'); }); };
     $('#ps').onclick = function () { call('pengaturanSave', { apiKey: $('#pk').value, model: $('#pm').value }).then(function () { toast('Pengaturan AI tersimpan.'); S.hasKey = true; renderGuru('pengaturan'); }); };
     $('#pds').onclick = function () { call('pengaturanSave', { kodeDaftar: $('#pd').value }).then(function () { toast('Kode pendaftaran tersimpan.'); }); };
     $('#pt').onclick = function () { call('aiTest', {}, 'Menguji AI...', { retry: 0 }).then(function (r) { toast('AI terhubung: ' + JSON.stringify(r.respon).substr(0, 80)); }); };
@@ -4784,7 +4848,7 @@ function v8Alasan_(judul,ket,daftar){
   $('#alx',m.el).onclick=m.close;
 }
 /* AI: tanpa ulang otomatis, ada batas waktu dan tombol Batalkan agar layar tidak berputar terus. */
-var AI_AKSI=/^(soalStimulusPas|soalGenerate|soalAnalisis|soalPerbaiki|kisiGenerate|rangkumanGenerate|rangkumanAnalisis|promptGambarUnit|mutuTelaah|mutuTelaahStep|masterCheck)$/;
+var AI_AKSI=/^(soalStimulusPas|soalGenerate|soalAnalisis|soalPerbaiki|kisiGenerate|rangkumanGenerate|rangkumanAnalisis|promptGambarUnit|gambarData|gambarIlustrasi|mutuTelaah|mutuTelaahStep|masterCheck)$/;
 var AI_BATAL=[], AI_BATAS_MS=150000;
 var apiAsli_=api;
 api=function(action,payload,opt){
@@ -5061,7 +5125,7 @@ function srtTabBank_() {
   api('srtBank').then(function (d) {
     var el = $('#srt'); if (!el) return;
     var baris = function (k) {
-      return '<tr><td><b>' + esc(k.nama) + '</b><div class="xs mut">' + esc(k.pembuat) + '</div></td><td>' + mapelNama(k.mapel) + '</td><td>' + k.jumlah + '</td><td><span class="chip ' + (k.siap ? 'g' : 'y') + '">' + (k.siap ? 'Terbit' : 'Draft') + '</span></td><td style="white-space:nowrap">' +
+      return '<tr><td><b>' + esc(k.nama) + '</b><div class="xs mut">' + esc(k.pembuat) + '</div></td><td>' + mapelNama(k.mapel) + '</td><td>' + k.jumlah + '</td><td><span class="chip ' + (k.siap ? 'g' : 'y') + '">' + (k.siap ? 'Terbit' : 'Draft') + '</span>' + infoRilis_(k.dirilis) + '</td><td style="white-space:nowrap">' +
         (k.rahasia ? '<button class="btn sm ghost" data-buka="' + esc(k.id) + '">Bagikan ke guru</button>' : (k.sesiBiasa ? '<span class="xs mut">Sudah dipakai tryout biasa</span>' : '<button class="btn sm pk" data-rhs="' + esc(k.id) + '">🔒 Jadikan rahasia</button>')) + '</td></tr>';
     };
     var tabel = function (l) { return l.length ? '<div class="tw"><table class="t"><tr><th>Paket soal</th><th>Mapel</th><th>Butir</th><th>Status</th><th>Aksi</th></tr>' + l.map(baris).join('') + '</table></div>' : '<div class="mut sm">Belum ada.</div>'; };
@@ -5096,7 +5160,7 @@ function srtForm_() {
     if (!paket.length) { toast('Belum ada paket rahasia yang terbit. Siapkan di Bank Soal Rahasia.', 'er'); return; }
     var kelas = {}; sek.forEach(function (s) { Object.keys(s.kelas).forEach(function (k) { kelas[k] = 1; }); });
     var cek = function (id, teks, on) { return '<label class="row sm" style="gap:8px;margin:4px 0"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + ' style="width:auto"> <span>' + teks + '</span></label>'; };
-    var m = modal('<h3>Tryout serentak baru</h3><label class="sm b">Nama tryout</label><input id="fNm" placeholder="Tryout TKA Matematika Kecamatan Wonosalam"><label class="sm b">Paket soal rahasia</label><select id="fPk">' + paket.map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.nama) + ' (' + mapelNama(k.mapel) + ')</option>'; }).join('') + '</select>' +
+    var m = modal('<h3>Tryout serentak baru</h3><label class="sm b">Nama tryout</label><input id="fNm" placeholder="Tryout TKA Matematika Kecamatan Wonosalam"><label class="sm b">Paket soal rahasia</label><select id="fPk">' + paket.map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.nama) + ' (' + mapelNama(k.mapel) + (k.dirilis ? ', dirilis ' + fmtRilis(k.dirilis) : '') + ')</option>'; }).join('') + '</select>' +
       '<label class="sm b">Jadwal (keterangan)</label><input id="fJd" placeholder="Senin, 12 Januari 2027 pukul 08.00">' +
       '<div class="row" style="gap:8px"><div class="grow"><label class="sm b">Durasi (menit)</label><input id="fDr" type="number" value="75" min="5" max="240"></div><div class="grow"><label class="sm b">KKM</label><input id="fKk" type="number" value="70"></div><div class="grow"><label class="sm b">Batas pelanggaran</label><input id="fMp" type="number" value="3"></div></div>' +
       cek('fAs', 'Acak urutan soal', true) + cek('fAo', 'Acak urutan pilihan', true) + cek('fKt', 'Pengawasan ketat', true) + cek('fPr', 'Guru sekolah boleh membuka kunci muridnya sendiri', true) + cek('fKm', 'Kamera pengawas (tidak disarankan untuk ratusan siswa: boros kuota)', false) +
