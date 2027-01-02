@@ -575,21 +575,21 @@ table.t tr:nth-child(even) td{background:#f8fbff}
 .bhs-hasil.tidak{background:#fff0f0;color:#a82a26;border:2px solid #d9443f}
 @media (max-width:900px){.bhs-grid{grid-template-columns:1fr}}
 .obwrap{display:grid;grid-template-columns:300px 1fr;gap:14px;align-items:start}
-.obkiri #obList{max-height:58vh;overflow:auto;margin-top:8px;display:flex;flex-direction:column;gap:4px}
+.obkiri #obList{max-height:calc(100vh - 380px);min-height:160px;overflow:auto;margin-top:8px;display:flex;flex-direction:column;gap:4px}
 .obrow{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;background:transparent;border-radius:12px;padding:8px;cursor:pointer;color:inherit;font:inherit}
 .obrow.on,.obrow:hover{background:rgba(47,107,255,.14)}
 .obrow .grow{flex:1;min-width:0;display:flex;flex-direction:column}
 .obrow em{background:#e5484d;color:#fff;border-radius:99px;padding:1px 8px;font-style:normal;font-size:.75rem;font-weight:800}
 .obav{position:relative;width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:#2f6bff;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
 .obav i{position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;background:#22c55e;border:2px solid #fff}
-.obisi{height:48vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:10px 2px}
+.obisi{height:calc(100vh - 470px);height:calc(100dvh - 470px);min-height:110px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:10px 2px}
 .obm{align-self:flex-start;max-width:80%;background:rgba(127,140,170,.16);border-radius:14px;padding:8px 12px}
 .obm.saya{align-self:flex-end;background:rgba(47,107,255,.18)}
 .obt{white-space:pre-wrap;word-break:break-word}
 .obm .btn{white-space:normal;word-break:break-all;text-align:left}
 .obkirim{display:flex;gap:8px;align-items:flex-end}.obkirim textarea{flex:1;min-width:0}
 .obn:not(:empty){background:#e5484d;color:#fff;border-radius:99px;padding:0 7px;font-size:.72rem}
-@media(max-width:820px){.obwrap{grid-template-columns:1fr}.obkiri #obList{max-height:30vh}}
+@media(max-width:820px){.obwrap{grid-template-columns:1fr}.obkiri #obList{max-height:24vh;min-height:0}.obkanan{order:-1}.obisi{height:calc(100vh - 550px);height:calc(100dvh - 550px)}}
 </style>
 
 </head>
@@ -2301,7 +2301,7 @@ function unduhBerkas_(id) {
 }
 VIEWS.anggota = function () {
   V(pageHead('👥', 'Anggota dan Obrolan', 'Guru yang bergabung, ruang obrolan bersama, dan pesan pribadi. Berkas apa pun maksimal 5 MB.') +
-    '<div id="obStat" class="grid3 mb"></div><div class="obwrap"><div class="card obkiri"><input id="obCari" placeholder="Cari nama atau sekolah"><div id="obList"></div></div>' +
+    '<div id="obStat" class="row mb" style="gap:8px"></div><div class="obwrap"><div class="card obkiri"><input id="obCari" placeholder="Cari nama atau sekolah"><div id="obList"></div></div>' +
     '<div class="card obkanan"><div class="row" style="justify-content:space-between"><div><h3 id="obJudul" style="margin:0"></h3><div class="xs mut" id="obSub"></div></div><button class="btn sm ghost" id="obMuat">Muat ulang</button></div><div id="obIsi" class="obisi"></div>' +
     '<div id="obPilih" class="xs mut"></div><div class="obkirim"><label class="btn ghost" title="Lampirkan berkas">📎<input type="file" id="obFile" hidden></label><textarea id="obTeks" rows="2" maxlength="2000" placeholder="Tulis pesan, tekan Enter untuk mengirim"></textarea><button class="btn" id="obSend">Kirim</button></div></div></div>');
   var data = { anggota: [], saya: '', admin: false }, sidik = '', sibuk = false;
@@ -2315,7 +2315,7 @@ VIEWS.anggota = function () {
     $('#obList').innerHTML = baris('*', '📣', 'Semua anggota', 'Ruang obrolan bersama', false) + data.anggota.filter(function (a) { return a.id !== data.saya && (a.nama + ' ' + a.sekolah).toLowerCase().indexOf(q) >= 0; })
       .sort(function (a, b) { return (b.online ? 1 : 0) - (a.online ? 1 : 0) || a.nama.localeCompare(b.nama); })
       .map(function (a) { return baris(a.id, esc(a.nama.charAt(0).toUpperCase()), a.nama, a.sekolah + ' · ' + a.peran, a.online); }).join('');
-    $$('[data-ob]', $('#obList')).forEach(function (b) { b.onclick = function () { OB.ke = b.getAttribute('data-ob'); sidik = ''; $('#obIsi').innerHTML = '<p class="sm mut">Memuat...</p>'; judul(); daftar(); muat(); }; });
+    $$('[data-ob]', $('#obList')).forEach(function (b) { b.onclick = function () { OB.ke = b.getAttribute('data-ob'); sidik = ''; $('#obIsi').innerHTML = '<p class="sm mut">Memuat...</p>'; judul(); daftar(); muat(); if (window.innerWidth <= 820) $('.obkanan').scrollIntoView({ behavior: 'smooth' }); }; });
   };
   var judul = function () {
     var a = nama(OB.ke);
@@ -2349,7 +2349,7 @@ VIEWS.anggota = function () {
       if (!$('#obStat')) return;
       data = d;
       var sek = {}; d.anggota.forEach(function (a) { sek[a.sekolah] = 1; });
-      $('#obStat').innerHTML = '<div class="stat s1"><div class="e">👥</div><div class="n">' + d.anggota.length + '</div><div class="l">Anggota bergabung</div></div><div class="stat s2"><div class="e">🏫</div><div class="n">' + Object.keys(sek).length + '</div><div class="l">Sekolah</div></div><div class="stat s3"><div class="e">🟢</div><div class="n">' + d.anggota.filter(function (a) { return a.online; }).length + '</div><div class="l">Sedang aktif</div></div>';
+      $('#obStat').innerHTML = '<span class="chip b">👥 ' + d.anggota.length + ' anggota bergabung</span><span class="chip g">🏫 ' + Object.keys(sek).length + ' sekolah</span><span class="chip y">🟢 ' + d.anggota.filter(function (a) { return a.online; }).length + ' sedang aktif</span>';
       judul(); daftar();
     });
   };
