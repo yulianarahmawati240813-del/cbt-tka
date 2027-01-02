@@ -653,16 +653,21 @@ function mapelNama(m) { return m === 'mtk' ? 'Matematika' : 'Bahasa Indonesia'; 
 function mapelIkon(m) { return m === 'mtk' ? '🔢' : '📚'; }
 
 /* ---------- API ---------- */
-var MEMO = {}, MEMOK = { siswaList: 1, guruList: 1, sekolahNames: 1 };
+// Lama (detik) hasil baca dipakai ulang di perangkat. Semua simpanan dibuang begitu ada perubahan data.
+var MEMO = {}, MEMOGEN = 0, MEMOK = { siswaList: 60, guruList: 30, sekolahNames: 60, sekolahKodeList: 30, sekolahGet: 120, dashboard: 30, kisiList: 60, paketList: 60, sesiList: 15, bahasDaftar: 20, kisiGet: 60, paketGet: 60 };
+var BACA_ = /(List|Get|Monitor|Status|Pub|Ringkas|Daftar)$|^(me|dashboard|bahasSesi|hasilSesi|sesiKartu|pesanBerkas|p[A-Z])/;
 function api(action, payload, opt) {
   opt = opt || {};
-  var mk = null;
+  var mk = null, ubah = !BACA_.test(action);
   if (MEMOK[action]) {
     mk = S.token + '|' + action + '|' + JSON.stringify(payload || {});
-    var m = MEMO[mk]; if (m && Date.now() - m.t < 30000) return Promise.resolve(JSON.parse(m.d));
-  } else if (!/(List|Get|Monitor|Status|Pub)$|^(me|p[A-Z])/.test(action)) MEMO = {};
-  var pr = api0(action, payload, opt);
-  return mk ? pr.then(function (d) { MEMO[mk] = { t: Date.now(), d: JSON.stringify(d) }; return d; }) : pr;
+    var m = MEMO[mk]; if (m && Date.now() - m.t < MEMOK[action] * 1000) return Promise.resolve(JSON.parse(m.d));
+  }
+  var buang = function () { MEMO = {}; MEMOGEN++; };
+  if (ubah) buang();
+  var gen = MEMOGEN, pr = api0(action, payload, opt);
+  if (ubah) return pr.then(function (d) { buang(); return d; }, function (e) { buang(); throw e; });
+  return mk ? pr.then(function (d) { if (gen === MEMOGEN) MEMO[mk] = { t: Date.now(), d: JSON.stringify(d) }; return d; }) : pr;
 }
 function api0(action, payload, opt) {
   opt = opt || {};
@@ -1164,14 +1169,23 @@ function renderGuruAuth(mode) {
     (reg ? '<label class="f">Nama lengkap<input id="rn" autocomplete="name"></label>' : '') +
     '<label class="f">Username<input id="ru" autocomplete="username" autocapitalize="none"></label>' +
     '<label class="f">Kata sandi<input id="rp" type="password" autocomplete="' + (reg ? 'new-password' : 'current-password') + '"></label>' +
-    (reg ? '<label class="f">Nama SD<input id="rs" list="dlSek" placeholder="contoh: SDN 1 Wonosalam"><datalist id="dlSek"></datalist></label>' +
+    (reg ? '<label class="f">Nama SD<input id="rs" list="dlSek" placeholder="contoh: SDN 1 Wonosalam"><datalist id="dlSek"></datalist></label><div id="rsInfo" class="sm mut"></div>' +
       '<label class="f">Kode Akses Sekolah <span class="mut xs">(isi jika SD Anda sudah terdaftar oleh guru lain)</span><input id="rk" autocapitalize="characters"></label>' +
-      '<label class="f">Kode pendaftaran guru <span class="mut xs">(dari admin/koordinator, kosongkan bila belum ada)</span><input id="rd"></label>' : '') +
+      '<label class="f">Kode pendaftaran guru <span class="mut xs">(berbeda dengan kode di atas; dari Pengaturan Admin, kosongkan bila admin tidak memberi)</span><input id="rd"></label>' : '') +
     '<button class="btn lg g" id="go" style="justify-content:center">' + (reg ? 'Daftar dan Masuk' : 'Masuk') + '</button>' +
     '<button class="btn ghost" id="sw" style="justify-content:center">' + (reg ? 'Sudah punya akun? Masuk' : 'Belum punya akun? Daftar') + '</button></div></div></div>');
   $('#bk').onclick = renderLanding;
   $('#sw').onclick = function () { renderGuruAuth(reg ? 'login' : 'daftar'); };
-  if (reg) api('sekolahNames').then(function (l) { $('#dlSek').innerHTML = l.map(function (n) { return '<option value="' + esc(n) + '">'; }).join(''); }).catch(function () {});
+  if (reg) api('sekolahNames').then(function (l) {
+    if (!$('#dlSek')) return;
+    $('#dlSek').innerHTML = l.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('');
+    var kunci = function (x) { return String(x).toLowerCase().replace(/negeri/g, 'n').replace(/[^a-z0-9]/g, ''); };
+    var cek = function () {
+      var v = $('#rs').value.trim(), ada = v && l.filter(function (n) { return kunci(n) === kunci(v); })[0];
+      $('#rsInfo').innerHTML = !v ? '' : (ada ? '🔑 <b>' + esc(ada) + '</b> sudah terdaftar. Wajib isi <b>Kode Akses Sekolah</b> (minta ke teman satu sekolah atau admin).' : '🆕 Sekolah baru. Kode Akses Sekolah dikosongkan saja.');
+    };
+    $('#rs').oninput = cek; cek();
+  }).catch(function () {});
   var submit = function () {
     var p = { username: $('#ru').value, password: $('#rp').value };
     if (reg) { p.nama = $('#rn').value; p.sekolah = $('#rs').value; p.kodeAkses = $('#rk').value; p.kodeDaftar = $('#rd').value; }
@@ -2840,6 +2854,8 @@ VIEWS.pengaturan = function () {
     $('#ps').onclick = function () { call('pengaturanSave', { apiKey: $('#pk').value, model: $('#pm').value }).then(function () { toast('Pengaturan AI tersimpan.'); S.hasKey = true; renderGuru('pengaturan'); }); };
     $('#pds').onclick = function () { call('pengaturanSave', { kodeDaftar: $('#pd').value }).then(function () { toast('Kode pendaftaran tersimpan.'); }); };
     $('#pt').onclick = function () { call('aiTest', {}, 'Menguji AI...', { retry: 0 }).then(function (r) { toast('AI terhubung: ' + JSON.stringify(r.respon).substr(0, 80)); }); };
+    cadanganCard();
+    kartuKodeSekolah_();
     api('guruList').then(function (l) {
       var tombol = function (aksi, id, kelas, teks) { return ' <button class="btn sm ' + kelas + '" data-g="' + aksi + ':' + id + '">' + teks + '</button>'; };
       $('#gl').innerHTML = '<p class="sm mut">' + (guruUtama() ? 'Anda admin utama. Hanya Anda yang dapat menjadikan anggota sebagai admin atau mencabutnya.' : 'Anda admin. Penambahan dan pencabutan admin hanya dilakukan admin utama.') + ' Anggota tidak dapat membuka Pengaturan Admin.</p>' +
@@ -2860,6 +2876,26 @@ VIEWS.pengaturan = function () {
     });
   }).catch(function () {});
 };
+
+function kartuKodeSekolah_() {
+  var host = $('#pg'); if (!host) return;
+  var c = document.createElement('div'); c.className = 'card mb'; c.innerHTML = '<h3>🏫 Kode untuk mengundang guru</h3><div class="mut sm">Memuat...</div>';
+  host.insertBefore(c, $('#gl') ? $('#gl').parentNode : null);
+  api('sekolahKodeList').then(function (r) {
+    c.innerHTML = '<h3>🏫 Kode untuk mengundang guru</h3><p class="sm mut"><b>Satu sekolah:</b> beri Kode Akses Sekolah.' + (r.kodeDaftar ? ' Guru juga wajib mengisi kode pendaftaran <b>' + esc(r.kodeDaftar) + '</b>.' : ' Kode pendaftaran guru sedang tidak dipakai.') + '</p>' +
+      '<div class="tw"><table class="t"><thead><tr><th>Sekolah</th><th>Kode Akses</th><th>Guru</th><th></th></tr></thead><tbody>' + r.sekolah.map(function (s, i) {
+        return '<tr><td>' + esc(s.nama) + '</td><td><b>' + esc(s.kode) + '</b></td><td>' + s.guru + '</td><td class="r"><button class="btn sm ghost" data-und="' + i + '">📋 Salin undangan</button></td></tr>';
+      }).join('') + '</tbody></table></div>';
+    $$('[data-und]', c).forEach(function (b) {
+      b.onclick = function () {
+        var s = r.sekolah[Number(b.getAttribute('data-und'))];
+        var teks = 'Undangan CBT TKA SD Wonosalam\n' + (S.appUrl || location.href.split('#')[0]) + '\nPilih Masuk Guru > Belum punya akun? Daftar\nNama SD: ' + s.nama + '\nKode Akses Sekolah: ' + s.kode + (r.kodeDaftar ? '\nKode pendaftaran guru: ' + r.kodeDaftar : '');
+        var gagal = function () { askBox('Salin teks undangan', 'Tekan lama atau Ctrl+C', teks); };
+        if (navigator.clipboard) navigator.clipboard.writeText(teks).then(function () { toast('Undangan disalin. Tempel di WhatsApp.'); }, gagal); else gagal();
+      };
+    });
+  }).catch(function (e) { c.innerHTML = '<h3>🏫 Kode untuk mengundang guru</h3><div class="mut sm">' + esc(e.message) + '</div>'; });
+}
 
 /* ---------------- PANDUAN ---------------- */
 VIEWS.panduan = function () {
