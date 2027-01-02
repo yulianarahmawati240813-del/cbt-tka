@@ -1206,7 +1206,8 @@ var LEVELS = {
 };
 var BENTUK = ['Pilihan Ganda', 'PGK MCMA', 'PGK Kategori'];
 
-function guruAdmin() { return S.guru && S.guru.role === 'admin'; }
+function guruAdmin() { return S.guru && (S.guru.role === 'admin' || S.guru.role === 'admin_bantu'); }
+function guruUtama() { return S.guru && S.guru.role === 'admin'; }
 function renderGuru(view, arg) {
   if (!window.__pf) { window.__pf = 1; prefetchLibs(['xlsx', 'pdf']); }
   stopTimers();
@@ -1226,7 +1227,7 @@ function renderGuru(view, arg) {
   var sk = S.guru.sekolah ? S.guru.sekolah.nama : '-';
   app('<div class="shell"><aside class="side" id="side"><div class="brand"><div class="lg">🎯</div><div><b>CBT TKA SD</b><span>Kecamatan Wonosalam</span></div></div><div class="nav">' + nav + '</div><div class="sbm">' + mas('sis', '--mw:178px') + '</div></aside>' +
     '<div class="main"><div class="topbar"><div class="row"><button class="btn ghost sm burger" id="bg">☰</button><div><div class="xs mut">Sekolah aktif</div><div class="b">' + esc(sk) + '</div></div></div>' +
-    '<div class="who"><div class="avatar">' + esc((S.guru.nama || '?').charAt(0).toUpperCase()) + '</div><div><div class="b sm">' + esc(S.guru.nama) + '</div><div class="xs mut">' + (guruAdmin() ? 'Admin' : 'Guru') + '</div></div><button class="btn sm ghost" id="rf" data-v="1" title="Muat ulang data tanpa keluar">🔄 Segarkan</button> <button class="btn r sm" id="lo">Keluar</button></div></div>' +
+    '<div class="who"><div class="avatar">' + esc((S.guru.nama || '?').charAt(0).toUpperCase()) + '</div><div><div class="b sm">' + esc(S.guru.nama) + '</div><div class="xs mut">' + (guruUtama() ? 'Admin utama' : (guruAdmin() ? 'Admin' : 'Anggota')) + '</div></div><button class="btn sm ghost" id="rf" data-v="1" title="Muat ulang data tanpa keluar">🔄 Segarkan</button> <button class="btn r sm" id="lo">Keluar</button></div></div>' +
     '<div id="view"></div></div></div>');
   $$('[data-go]').forEach(function (a) { a.onclick = function () { $('#side').classList.remove('open'); renderGuru(a.getAttribute('data-go')); }; });
   $('#bg').onclick = function () { $('#side').classList.toggle('open'); };
@@ -2840,14 +2841,20 @@ VIEWS.pengaturan = function () {
     $('#pds').onclick = function () { call('pengaturanSave', { kodeDaftar: $('#pd').value }).then(function () { toast('Kode pendaftaran tersimpan.'); }); };
     $('#pt').onclick = function () { call('aiTest', {}, 'Menguji AI...', { retry: 0 }).then(function (r) { toast('AI terhubung: ' + JSON.stringify(r.respon).substr(0, 80)); }); };
     api('guruList').then(function (l) {
-      $('#gl').innerHTML = '<div class="tw"><table class="t"><thead><tr><th>Nama</th><th>Username</th><th>Sekolah</th><th>Peran</th><th>Status</th><th></th></tr></thead><tbody>' + l.map(function (g) {
-        return '<tr><td><b>' + esc(g.nama) + '</b></td><td>' + esc(g.username) + '</td><td>' + esc(g.sekolah) + '</td><td>' + g.role + '</td><td>' + (g.aktif ? '<span class="chip g">aktif</span>' : '<span class="chip r">nonaktif</span>') + '</td><td class="r" style="white-space:nowrap"><button class="btn sm ghost" data-g="reset:' + g.id + '">Reset sandi</button> <button class="btn sm ' + (g.aktif ? 'r' : 'g') + '" data-g="' + (g.aktif ? 'nonaktif' : 'aktif') + ':' + g.id + '">' + (g.aktif ? 'Nonaktifkan' : 'Aktifkan') + '</button>' + (g.role !== 'admin' ? ' <button class="btn sm y" data-g="admin:' + g.id + '">Jadikan admin</button>' : '') + '</td></tr>';
+      var tombol = function (aksi, id, kelas, teks) { return ' <button class="btn sm ' + kelas + '" data-g="' + aksi + ':' + id + '">' + teks + '</button>'; };
+      $('#gl').innerHTML = '<p class="sm mut">' + (guruUtama() ? 'Anda admin utama. Hanya Anda yang dapat menjadikan anggota sebagai admin atau mencabutnya.' : 'Anda admin. Penambahan dan pencabutan admin hanya dilakukan admin utama.') + ' Anggota tidak dapat membuka Pengaturan Admin.</p>' +
+        '<div class="tw"><table class="t"><thead><tr><th>Nama</th><th>Username</th><th>Sekolah</th><th>Peran</th><th>Status</th><th></th></tr></thead><tbody>' + l.map(function (g) {
+        return '<tr><td><b>' + esc(g.nama) + '</b></td><td>' + esc(g.username) + '</td><td>' + esc(g.sekolah) + '</td><td><span class="chip ' + (g.role === 'admin' ? 'y' : (g.role === 'admin_bantu' ? 'b' : '')) + '">' + esc(g.peran) + '</span></td><td>' + (g.aktif ? '<span class="chip g">aktif</span>' : '<span class="chip r">nonaktif</span>') + '</td><td class="r" style="white-space:nowrap">' +
+          (g.angkat ? (g.role === 'admin_bantu' ? tombol('cabut', g.id, 'o', 'Cabut admin') : tombol('admin', g.id, 'y', 'Jadikan admin')) : '') +
+          (g.kelola ? tombol('reset', g.id, 'ghost', 'Reset sandi') + (g.aktif ? tombol('nonaktif', g.id, 'r', 'Nonaktifkan') : tombol('aktif', g.id, 'g', 'Aktifkan')) : '') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
-      $$('[data-g]').forEach(function (b) {
+      $$('[data-g]', $('#gl')).forEach(function (b) {
         b.onclick = function () {
-          var pr = b.getAttribute('data-g').split(':'), a = pr[0], id = pr[1];
-          if (a === 'reset') askBox('Reset kata sandi', 'Kata sandi baru (min. 6 karakter)', '').then(function (v) { if (v) call('guruAksi', { id: id, aksi: 'reset', password: v }).then(function () { toast('Kata sandi diganti.'); }); });
-          else call('guruAksi', { id: id, aksi: a }).then(function () { toast('Berhasil.'); renderGuru('pengaturan'); });
+          var pr = b.getAttribute('data-g').split(':'), a = pr[0], id = pr[1], nm = b.closest('tr').querySelector('b').textContent;
+          var jalankan = function () { call('guruAksi', { id: id, aksi: a }).then(function () { toast('Berhasil.'); renderGuru('pengaturan'); }); };
+          if (a === 'reset') askBox('Reset kata sandi', 'Kata sandi baru (min. 8 karakter)', '').then(function (v) { if (v) call('guruAksi', { id: id, aksi: 'reset', password: v }).then(function () { toast('Kata sandi diganti.'); }); });
+          else if (a === 'admin') confirmBox('Jadikan ' + esc(nm) + ' sebagai admin? Ia akan dapat membuka Pengaturan Admin, Tryout Serentak beserta bank soal rahasianya, cadangan data, dan mengelola anggota.', 'Jadikan admin').then(function (ya) { if (ya) jalankan(); });
+          else jalankan();
         };
       });
     });
@@ -3818,10 +3825,32 @@ function dialogBukti(sesiId, pid, nama) {
   }).catch(function () { $('#bk0', m.el).textContent = 'Gagal memuat bukti.'; });
 }
 
+function daftarCadangan_(host) {
+  var c = document.createElement('div'); c.className = 'card mb'; c.id = 'cdl'; c.innerHTML = '<h3>🕘 Daftar cadangan</h3><div class="mut sm">Memuat...</div>';
+  host.appendChild(c);
+  var draw = function () {
+    api('bkDaftar').then(function (r) {
+      c.innerHTML = '<h3>🕘 Daftar cadangan</h3><p class="sm mut">Dibuat otomatis secara berkala. ' + (guruUtama() ? 'Pilih Pulihkan untuk mengembalikan data yang hilang atau rusak.' : 'Pemulihan hanya dapat dilakukan admin utama.') + '</p>' +
+        (r.buat ? '<button class="btn g" id="cdb">➕ Buat cadangan sekarang</button>' : '') +
+        (r.daftar.length ? '<div class="tw" style="margin-top:8px"><table class="t"><thead><tr><th>Waktu</th><th>Keterangan</th><th></th></tr></thead><tbody>' + r.daftar.map(function (x) {
+          return '<tr><td>' + esc(new Date(x.waktu).toLocaleString('id-ID')) + '</td><td>' + esc(x.jenis) + '</td><td class="r">' + (guruUtama() ? '<button class="btn sm o" data-cd="' + esc(x.id) + '">Pulihkan</button>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<div class="sm mut" style="margin-top:8px">Belum ada cadangan.</div>');
+      if ($('#cdb', c)) $('#cdb', c).onclick = function () { call('bkBuat', {}, 'Membuat cadangan...', { retry: 0 }).then(function () { toast('Cadangan dibuat.'); draw(); }); };
+      $$('[data-cd]', c).forEach(function (b) {
+        b.onclick = function () {
+          confirmBox('Pulihkan data dari cadangan ini? Data yang terhapus dikembalikan, dan data yang sama akan diganti dengan isi cadangan (perubahan sesudah cadangan itu hilang). Akun dan peran yang ada sekarang tidak diubah. Keadaan saat ini dicadangkan dulu. Jangan lakukan saat tryout berlangsung.', 'Pulihkan', true).then(function (ya) {
+            if (ya) call('rsAuto', { id: b.getAttribute('data-cd') }, 'Memulihkan data...', { retry: 0 }).then(function () { toast('Data dipulihkan. Halaman dimuat ulang.'); setTimeout(function () { location.reload(); }, 1500); });
+          });
+        };
+      });
+    }).catch(function (e) { c.innerHTML = '<h3>🕘 Daftar cadangan</h3><div class="mut sm">' + esc(e.message) + '</div>'; });
+  };
+  draw();
+}
 function cadanganCard() {
   var host = $('#pg'); if (!host) return;
   var c = document.createElement('div'); c.className = 'card top g mb'; c.id = 'cdn'; c.innerHTML = '<h3>💾 Cadangan otomatis</h3><div class="mut sm">Memuat...</div>';
-  host.appendChild(c);
+  host.appendChild(c); daftarCadangan_(host);
   var draw = function (s) {
     var l = s.terakhir;
     c.innerHTML = '<h3>💾 Cadangan otomatis</h3><div class="row" style="margin-bottom:6px"><span class="chip ' + (s.aktif ? 'g' : 'y') + '">' + (s.aktif ? 'Otomatis tiap malam sekitar pukul 01.00' : 'Belum diaktifkan') + '</span>' + (l ? '<span class="sm">Cadangan terakhir: ' + esc(new Date(l.t).toLocaleString('id-ID')) + ' · <a href="' + esc(l.url) + '" target="_blank">buka</a></span>' : '<span class="sm mut">Belum ada cadangan.</span>') + '</div>' +
@@ -4823,13 +4852,14 @@ function v8Restore_(){
 <script>
 /* ====== PENYEMPURNAAN (mengambil ide dari CBT Pro): Backup/Restore, kartu QR, daftar hadir, berita acara ====== */
 function cadanganCard() {
-  var host = $('#pg'); if (!host || !S.guru || S.guru.role !== 'admin') return;
+  var host = $('#pg'); if (!host || !guruAdmin()) return;
   var c = document.createElement('div'); c.className = 'card top g mb';
   c.innerHTML = '<h3>💾 Backup &amp; Restore</h3><p class="sm mut">Backup menyimpan seluruh data (guru, siswa, soal, gambar, sesi, nilai, foto pengawasan) ke satu berkas. Simpan berkas di tempat aman karena berisi data pribadi siswa. API Key Gemini tidak ikut disimpan.</p>' +
-    '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn g" id="bkU">⬇️ Unduh backup</button><label class="btn ghost" style="cursor:pointer">⬆️ Restore dari berkas<input type="file" id="bkF" accept=".json,application/json" style="display:none"></label></div>';
+    '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn g" id="bkU">⬇️ Unduh backup</button>' + (guruUtama() ? '<label class="btn ghost" style="cursor:pointer">⬆️ Restore dari berkas<input type="file" id="bkF" accept=".json,application/json" style="display:none"></label>' : '') + '</div><p class="xs mut" style="margin-top:8px">Cadangan otomatis tersimpan di database yang sama. Unduh juga salinan ke komputer minimal seminggu sekali, supaya data tetap ada bila proyek Supabase bermasalah.</p>';
   host.appendChild(c);
   $('#bkU', c).onclick = backupUnduh;
-  $('#bkF', c).onchange = function () { var f = this.files[0]; this.value = ''; if (f) backupPulihkan(f); };
+  daftarCadangan_(host);
+  if ($('#bkF', c)) $('#bkF', c).onchange = function () { var f = this.files[0]; this.value = ''; if (f) backupPulihkan(f); };
 }
 function backupUnduh() {
   var out = { format: 'CBT-TKA-SUPABASE-1', dibuat: new Date().toISOString(), tables: {}, files: [], props: {} };
